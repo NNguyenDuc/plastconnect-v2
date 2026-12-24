@@ -4,6 +4,7 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, select
 
@@ -26,9 +27,18 @@ app.add_middleware(
 )
 app.include_router(auth.router)
 
+WEB_DIR = Path(__file__).parent / "web"
+
 
 @app.get("/")
 def root():
+    if WEB_DIR.is_dir():
+        return RedirectResponse(url="/app/")
+    return {"message": "Welcome to PlastConnect!", "status": "running", "database": "ready"}
+
+
+@app.get("/health")
+def health():
     return {"message": "Welcome to PlastConnect!", "status": "running", "database": "ready"}
 
 
