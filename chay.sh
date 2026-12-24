@@ -30,6 +30,7 @@ if [ "$EMAIL_DEV_MODE" = "0" ]; then
 else
   echo "Chế độ thử (EMAIL_DEV_MODE=1). Muốn gửi Gmail thật, tạo file .env từ .env.example."
 fi
+echo "Database SQLite: $(pwd)/plastconnect.db  (xem tài khoản: python3 xem_database.py)"
 echo "Mở trình duyệt tại http://localhost:8000/app/   (Ctrl+C để dừng)"
 opener="$(command -v xdg-open || command -v open)"
 [ -n "$opener" ] && ( sleep 3; "$opener" http://localhost:8000/app/ >/dev/null 2>&1 ) &

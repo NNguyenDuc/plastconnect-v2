@@ -1,16 +1,24 @@
+import logging
 import os
 from pathlib import Path
 
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy import func, select
 
 import auth
-from db import Base, engine
+from db import Base, DATABASE_URL, SessionLocal, engine, ensure_schema_compatible
 
-Base.metadata.create_all(engine)    # đơn giản cho giai đoạn thử; khi chạy thật nên dùng Alembic
+ensure_schema_compatible()
+Base.metadata.create_all(engine)
 
-app = FastAPI(title="PlastConnect Auth")
+log = logging.getLogger("plastconnect")
+with SessionLocal() as _db:
+    _count = _db.scalar(select(func.count(auth.User.id))) or 0
+    print(f"[PlastConnect] Database: {DATABASE_URL} | Tai khoan da luu: {_count}")
+
+app = FastAPI(title="PlastConnect API")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[o for o in os.environ.get("CORS_ORIGINS", "http://localhost:5500").split(",") if o],
@@ -21,7 +29,7 @@ app.include_router(auth.router)
 
 @app.get("/")
 def root():
-    return {"message": "Welcome to PlastConnect!", "status": "running"}
+    return {"message": "Welcome to PlastConnect!", "status": "running", "database": "ready"}
 
 
 @app.get("/factory-only")      # mẫu cách bảo vệ một đường dẫn theo vai trò

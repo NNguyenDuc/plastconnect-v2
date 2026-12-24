@@ -113,6 +113,22 @@ class EmailCode(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class QcRecord(Base):
+    __tablename__ = "qc_records"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, index=True)
+    user_email: Mapped[str] = mapped_column(String(255), index=True)
+    media_type: Mapped[str] = mapped_column(String(16))         # photo | video
+    batch_code: Mapped[str] = mapped_column(String(64), default="")
+    lat: Mapped[Optional[float]] = mapped_column(nullable=True)
+    lng: Mapped[Optional[float]] = mapped_column(nullable=True)
+    accuracy_m: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    address: Mapped[str] = mapped_column(String(500), default="")
+    note: Mapped[str] = mapped_column(String(500), default="")
+    duration_sec: Mapped[int] = mapped_column(Integer, default=0)
+    captured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 # ---------------------------------------------------------------- Dữ liệu vào ra
 class RegisterIn(BaseModel):
     email: str
@@ -399,6 +415,74 @@ def login(body: LoginIn, db: Session = Depends(get_db)):
 @router.get("/me")
 def me(user: User = Depends(current_user)):
     return user_out(user)
+
+
+class QcRecordIn(BaseModel):
+    media_type: str = "photo"
+    batch_code: str = ""
+    lat: Optional[float] = None
+    lng: Optional[float] = None
+    accuracy_m: Optional[int] = None
+    address: str = ""
+    note: str = ""
+    duration_sec: int = 0
+
+
+def qc_record_out(r: QcRecord) -> dict:
+    return {
+        "id": r.id,
+        "media_type": r.media_type,
+        "batch_code": r.batch_code,
+        "lat": r.lat,
+        "lng": r.lng,
+        "accuracy_m": r.accuracy_m,
+        "address": r.address,
+        "note": r.note,
+        "duration_sec": r.duration_sec,
+        "captured_at": aware(r.captured_at).isoformat(),
+    }
+
+
+@router.post("/qc/records")
+def create_qc_record(body: QcRecordIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    mt = body.media_type.lower().strip()
+    if mt not in {"photo", "video"}:
+        raise HTTPException(422, "media_type phải là photo hoặc video")
+    rec = QcRecord(
+        user_id=user.id,
+        user_email=user.email,
+        media_type=mt,
+        batch_code=(body.batch_code or "").strip()[:64],
+        lat=body.lat,
+        lng=body.lng,
+        accuracy_m=body.accuracy_m,
+        address=(body.address or "").strip()[:500],
+        note=(body.note or "").strip()[:500],
+        duration_sec=max(0, int(body.duration_sec or 0)),
+    )
+    db.add(rec)
+    db.commit()
+    db.refresh(rec)
+    return qc_record_out(rec)
+
+
+@router.get("/qc/records")
+def list_qc_records(limit: int = 30, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    q = (
+        select(QcRecord)
+        .where(QcRecord.user_id == user.id)
+        .order_by(QcRecord.captured_at.desc())
+        .limit(min(max(limit, 1), 100))
+    )
+    return [qc_record_out(r) for r in db.scalars(q)]
+
+
+@router.get("/auth/stats")
+def auth_stats(db: Session = Depends(get_db)):
+    from sqlalchemy import func
+    total_users = db.scalar(select(func.count(User.id))) or 0
+    total_qc = db.scalar(select(func.count(QcRecord.id))) or 0
+    return {"total_users": total_users, "total_qc_records": total_qc}
 
 
 # ---------------------------------------------------------------- Quản trị

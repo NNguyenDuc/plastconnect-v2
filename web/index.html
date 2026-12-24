@@ -1427,7 +1427,79 @@
     }
 
     // ==================== VIEW SWITCHING ====================
+    const DEMO_SNAPSHOT = {
+      user: JSON.parse(JSON.stringify(state.user)),
+      yards: JSON.parse(JSON.stringify(state.yards)),
+      batches: JSON.parse(JSON.stringify(state.batches)),
+      listings: JSON.parse(JSON.stringify(state.listings)),
+      notifications: JSON.parse(JSON.stringify(state.notifications)),
+      collectedTons: state.collectedTons,
+      factoryTargetTons: state.factoryTargetTons,
+      splitTonnage: state.splitTonnage
+    };
+
+    function clearAuthForm(presetRole = null) {
+      state.authForm = {
+        role: presetRole || 'WORKSHOP',
+        name: '',
+        phone: '',
+        email: '',
+        password: '',
+        taxId: '',
+        generatedOtp: '',
+        otpDigits: ['', '', '', '', '', ''],
+        countdown: 900
+      };
+    }
+
+    function resetUserDataToClean(userData = null) {
+      if (typeof stopQcCamera === 'function') stopQcCamera();
+      if (typeof stopGpsWatch === 'function') stopGpsWatch();
+      const p = (userData && userData.phone) || state.authForm.phone || '';
+      state.isDemoSession = false;
+      state.user = {
+        displayName: (userData && (userData.name || userData.email)) || state.authForm.name || '',
+        role: (userData && userData.role) || state.authForm.role || 'WORKSHOP',
+        taxId: state.authForm.taxId || '',
+        province: '',
+        address: '',
+        primaryPhone: p,
+        phones: p ? [p] : [],
+        email: (userData && userData.email) || state.authForm.email || '',
+        inviteCode: '',
+        plan: (userData && userData.plan_type) || 'FREE',
+        isVerified: !!(userData && userData.is_verified)
+      };
+      state.yards = [];
+      state.batches = [];
+      state.listings = [];
+      state.notifications = [];
+      state.selectedYardId = null;
+      state.collectedTons = 0;
+      state.factoryTargetTons = 0;
+      state.splitTonnage = 0;
+      state.adjustments = [];
+      state.campaigns = [];
+      state.campaignsLoaded = false;
+      state.adminUsers = [];
+      state.adminOrgs = [];
+      state.adminLoaded = false;
+      state.geo = null;
+      state.qcRecords = [];
+      state.qcRecordsLoaded = false;
+      if (state.qc) {
+        clearInterval(state.qc.recTimer);
+        state.qc = {
+          board: 'BLACK_FOR_WHITE_CLEAR', logo: false, layer: false, stir: false, color: '', flake: '', imp: '',
+          needSieve: true, needAlc: true, sinkLimit: '', sieveG: 100, overG: '', s1W: '', s1S: '', drops: '',
+          s1T: '', aW: '', aS: '', aRatio: 52, bagNos: null, seal: null, res: {}, recOn: false, recSec: 0,
+          recDone: false, swatch: null, photoUrl: '', videoUrl: '', note: '', batchCode: ''
+        };
+      }
+    }
+
     function switchTopView(viewName) {
+      if (viewName !== 'app' && typeof stopQcCamera === 'function') stopQcCamera();
       state.view = viewName;
       document.getElementById('landingView').classList.toggle('hidden', viewName !== 'landing');
       document.getElementById('authView').classList.toggle('hidden', viewName !== 'auth');
@@ -1447,6 +1519,16 @@
 
     function enterDemoApp() {
       clearInterval(state.otpTimer);
+      state.isDemoSession = true;
+      state.user = JSON.parse(JSON.stringify(DEMO_SNAPSHOT.user));
+      state.yards = JSON.parse(JSON.stringify(DEMO_SNAPSHOT.yards));
+      state.batches = JSON.parse(JSON.stringify(DEMO_SNAPSHOT.batches));
+      state.listings = JSON.parse(JSON.stringify(DEMO_SNAPSHOT.listings));
+      state.notifications = JSON.parse(JSON.stringify(DEMO_SNAPSHOT.notifications));
+      state.collectedTons = DEMO_SNAPSHOT.collectedTons;
+      state.factoryTargetTons = DEMO_SNAPSHOT.factoryTargetTons;
+      state.splitTonnage = DEMO_SNAPSHOT.splitTonnage;
+      state.selectedYardId = state.yards[0] ? state.yards[0].id : null;
       switchTopView('app');
       syncAppChrome();
       navigateTo('home');
@@ -1456,17 +1538,18 @@
     function logoutToLanding() {
       localStorage.removeItem('pc_access_token');
       state.apiTestResult = null;
+      clearAuthForm();
+      resetUserDataToClean(null);
       showLanding();
-      showToast('Đã đăng xuất khỏi hệ thống');
+      showToast('Đã đăng xuất và dọn sạch phiên làm việc');
     }
 
     // ==================== AUTH FLOW (QUICK LOGIN & 3-STEP REGISTER) ====================
     function openAuthView(mode = 'login', presetRole = null) {
       state.authMode = mode;
       state.authStep = 1;
-      if (presetRole) state.authForm.role = presetRole;
-      state.authForm.generatedOtp = String(Math.floor(100000 + Math.random() * 900000));
-      state.authForm.otpDigits = ['', '', '', '', '', ''];
+      clearInterval(state.otpTimer);
+      clearAuthForm(presetRole);
       switchTopView('auth');
       renderAuthCard();
     }
@@ -1475,6 +1558,7 @@
       state.authMode = mode;
       state.authStep = 1;
       clearInterval(state.otpTimer);
+      if (mode === 'register') clearAuthForm(state.authForm.role);
       renderAuthCard();
     }
 
@@ -1495,7 +1579,7 @@
 
     function startOtpTimer() {
       clearInterval(state.otpTimer);
-      state.authForm.countdown = 300;
+      state.authForm.countdown = 900;
       state.otpTimer = setInterval(() => {
         if (state.authForm.countdown > 0) {
           state.authForm.countdown--;
@@ -1515,27 +1599,8 @@
       state.backendOnline = true;
       updateBackendBadges();
       localStorage.setItem('pc_access_token', data.access_token);
-      if (data.user) {
-        const p = data.user.phone || state.authForm.phone || '';
-        state.user = {
-          displayName: data.user.name || state.authForm.name || data.user.email,
-          role: data.user.role || state.authForm.role,
-          taxId: state.authForm.taxId || '',
-          province: '',
-          address: '',
-          primaryPhone: p,
-          phones: p ? [p] : [],
-          email: data.user.email || state.authForm.email || '',
-          inviteCode: '',
-          plan: data.user.plan_type || 'FREE'
-        };
-      }
-      state.batches = [];
-      state.listings = [];
-      state.notifications = [];
-      state.collectedTons = 0;
-      state.factoryTargetTons = 0;
-      state.splitTonnage = 0;
+      resetUserDataToClean(data.user || null);
+      clearAuthForm();
       clearInterval(state.otpTimer);
       stopWebOtpListener();
       switchTopView('app');
@@ -2025,6 +2090,58 @@
     function renderHome() {
       const pct = state.factoryTargetTons > 0 ? Math.min(100, Math.round((state.collectedTons / state.factoryTargetTons) * 100)) : 0;
       const pendingCount = state.batches.filter(b => b.status === 'pending').length;
+      const isEmpty = !state.isDemoSession && state.factoryTargetTons === 0 && state.batches.length === 0;
+
+      if (isEmpty) {
+        const gpsLive = !!(state.geo && state.geo.live);
+        return `
+          <div class="space-y-6 fade-in">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h1 class="text-xl sm:text-2xl font-extrabold text-ink-900">Xin chào, ${esc(state.user.displayName || state.user.email || 'Bạn')}</h1>
+                <p class="text-xs sm:text-sm text-ink-600 mt-0.5">Tài khoản mới tinh — chưa có dữ liệu mẫu nào. Bắt đầu bằng các thao tác bên dưới.</p>
+              </div>
+              <span class="self-start sm:self-auto px-3 py-1.5 rounded-full text-xs font-bold bg-brand-50 text-brand-700 border border-brand-100">${esc(getRoleLabel(state.user.role))}</span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div class="bg-white rounded-2xl p-5 border border-line shadow-card">
+                <div class="text-xs font-medium text-ink-400">Sản lượng đã gom</div>
+                <div class="font-mono text-2xl font-bold text-ink-900 mt-1.5">0 <span class="text-sm font-sans font-semibold text-ink-400">tấn</span></div>
+                <div class="text-xs text-ink-400 mt-1">Chưa có kỳ gom đang chạy</div>
+              </div>
+              <div class="bg-white rounded-2xl p-5 border border-line shadow-card">
+                <div class="text-xs font-medium text-ink-400">Lô hàng / Thanh toán</div>
+                <div class="font-mono text-2xl font-bold text-ink-900 mt-1.5">0 <span class="text-sm font-sans font-semibold text-ink-400">lô</span></div>
+                <div class="text-xs text-ink-400 mt-1">Chưa phát sinh giao dịch</div>
+              </div>
+              <div class="bg-white rounded-2xl p-5 border border-line shadow-card">
+                <div class="text-xs font-medium text-ink-400">Định vị GPS hiện tại</div>
+                <div class="font-mono text-sm font-bold ${gpsLive ? 'text-brand-700' : 'text-amber-700'} mt-2">${gpsLive ? `${state.geo.lat.toFixed(5)}, ${state.geo.lng.toFixed(5)}` : 'Chưa định vị'}</div>
+                <div class="text-xs text-ink-400 mt-1">${gpsLive ? `Sai số ±${state.geo.accuracy} m` : 'Bấm mở bản đồ hoặc camera'}</div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <button onclick="navigateTo('weigh')" class="text-left bg-brand-700 hover:bg-brand-800 text-white rounded-2xl p-5 shadow-card transition space-y-2">
+                <div class="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center"><i data-lucide="camera" class="w-5 h-5"></i></div>
+                <div class="font-bold text-sm">Camera quay/chụp GPS</div>
+                <p class="text-xs text-brand-100">Chụp ảnh & quay video trực tiếp, tự đóng dấu tọa độ GPS chuẩn xác & lưu vào database.</p>
+              </button>
+              <button onclick="navigateTo('map'); setTimeout(() => requestRealGps(false), 120);" class="text-left bg-white hover:border-brand-700 border border-line rounded-2xl p-5 shadow-card transition space-y-2">
+                <div class="w-10 h-10 rounded-xl bg-brand-50 text-brand-700 flex items-center justify-center"><i data-lucide="map-pin" class="w-5 h-5"></i></div>
+                <div class="font-bold text-sm text-ink-900">Định vị GPS & Google Maps</div>
+                <p class="text-xs text-ink-600">Lấy đúng tọa độ thực tế và địa chỉ của bạn, mở trực tiếp trên Google Maps.</p>
+              </button>
+              <button onclick="navigateTo('profile')" class="text-left bg-white hover:border-brand-700 border border-line rounded-2xl p-5 shadow-card transition space-y-2">
+                <div class="w-10 h-10 rounded-xl bg-canvas text-ink-700 flex items-center justify-center"><i data-lucide="user-check" class="w-5 h-5"></i></div>
+                <div class="font-bold text-sm text-ink-900">Hoàn thiện hồ sơ đơn vị</div>
+                <p class="text-xs text-ink-600">Cập nhật tên đơn vị, mã số thuế, tỉnh/thành và số điện thoại liên hệ.</p>
+              </button>
+            </div>
+          </div>
+        `;
+      }
 
       return `
         <div class="space-y-6 fade-in">
@@ -2032,7 +2149,7 @@
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <h1 class="text-xl sm:text-2xl font-extrabold text-ink-900">Xin chào, ${esc(state.user.displayName)}</h1>
-              <p class="text-xs sm:text-sm text-ink-600 mt-0.5">${state.factoryTargetTons > 0 ? 'Theo dõi tiến độ kỳ gom #ORD-100 và dòng tiền xoay vòng trực tiếp.' : 'Tài khoản mới đã sẵn sàng. Quét GPS để tìm vựa gần bạn hoặc tạo kỳ gom mới.'}</p>
+              <p class="text-xs sm:text-sm text-ink-600 mt-0.5">Theo dõi tiến độ kỳ gom #ORD-100 và dòng tiền xoay vòng trực tiếp.</p>
             </div>
             <button onclick="openGeoModal()" class="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-brand-700 hover:bg-brand-800 text-white font-semibold text-sm shadow-xs transition">
               <i data-lucide="radar" class="w-4 h-4"></i>
@@ -2168,41 +2285,112 @@
       return 2 * R * Math.asin(Math.sqrt(a));
     }
 
+    let _gpsWatchId = null;
+    let _gpsTimer = null;
+    function stopGpsWatch() {
+      if (_gpsWatchId !== null && 'geolocation' in navigator) {
+        try { navigator.geolocation.clearWatch(_gpsWatchId); } catch (_) {}
+      }
+      _gpsWatchId = null;
+      if (_gpsTimer) { clearTimeout(_gpsTimer); _gpsTimer = null; }
+    }
+
+    async function reverseGeocodeVi(lat, lng) {
+      try {
+        const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&accept-language=vi`, {
+          headers: { 'Accept': 'application/json' }
+        });
+        if (!res.ok) return '';
+        const d = await res.json();
+        return d && d.display_name ? d.display_name : '';
+      } catch (_) {
+        return '';
+      }
+    }
+
+    function updateGpsOverlayText() {
+      const el = document.getElementById('camGpsOverlay');
+      if (!el) return;
+      const nowStr = new Date().toLocaleString('vi-VN');
+      if (state.geo && state.geo.live) {
+        const addr = state.geo.address ? ' | ' + state.geo.address.slice(0, 72) : '';
+        el.textContent = `${nowStr} | GPS ${state.geo.lat.toFixed(6)}, ${state.geo.lng.toFixed(6)} (±${state.geo.accuracy}m)${addr}`;
+      } else {
+        el.textContent = `${nowStr} | Đang chờ tín hiệu GPS...`;
+      }
+    }
+
     function requestRealGps(silent = false) {
       if (!('geolocation' in navigator)) {
-        if (!silent) showToast('Trình duyệt không hỗ trợ GPS, dùng vị trí mặc định', 'error');
+        if (!silent) showToast('Trình duyệt không hỗ trợ GPS', 'error');
         return;
       }
       if (!window.isSecureContext && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
-        if (!silent) showToast('GPS trên điện thoại cần chạy qua HTTPS (hoặc localhost)', 'error');
+        if (!silent) showToast('GPS trên điện thoại bắt buộc mở qua link https://', 'error');
         return;
       }
-      if (!silent) showToast('Đang lấy tọa độ GPS từ thiết bị...');
-      navigator.geolocation.getCurrentPosition(
+      stopGpsWatch();
+      let bestAcc = Infinity;
+      let resolvedOnce = false;
+      if (!silent) showToast('Đang dò tín hiệu GPS độ chính xác cao...');
+
+      const applyPos = async (pos, finalToast) => {
+        const lat = pos.coords.latitude, lng = pos.coords.longitude;
+        const acc = Math.max(1, Math.round(pos.coords.accuracy || 0));
+        if (acc >= bestAcc && resolvedOnce) return;
+        bestAcc = acc;
+        resolvedOnce = true;
+        const prevAddr = (state.geo && state.geo.live && haversineKm(state.geo.lat, state.geo.lng, lat, lng) < 0.05) ? (state.geo.address || '') : '';
+        state.geo = { lat, lng, accuracy: acc, updatedAt: pos.timestamp || Date.now(), live: true, address: prevAddr };
+        state.yards.forEach(y => {
+          const ll = yardLL(y);
+          y.distanceKm = Math.max(0.1, Number(haversineKm(lat, lng, ll.lat, ll.lng).toFixed(1)));
+        });
+        updateGpsOverlayText();
+        if (state.screen === 'map' || state.screen === 'home') renderAppScreen();
+        else if (state.screen === 'weigh' && !window._qcCamStream) renderAppScreen();
+
+        const addr = await reverseGeocodeVi(lat, lng);
+        if (addr && state.geo && state.geo.lat === lat && state.geo.lng === lng) {
+          state.geo.address = addr;
+          updateGpsOverlayText();
+          const addrEl = document.getElementById('gpsAddressEl');
+          if (addrEl) addrEl.textContent = addr;
+          const qcAddrEl = document.getElementById('qcGpsAddrEl');
+          if (qcAddrEl) qcAddrEl.textContent = addr;
+        }
+        if (finalToast && !silent) {
+          showToast(acc > 100 ? `Đã lấy GPS (tín hiệu yếu ±${acc} m — hãy ra ngoài trời)` : `Đã khóa GPS chuẩn (±${acc} m)`);
+        }
+      };
+
+      _gpsWatchId = navigator.geolocation.watchPosition(
         pos => {
-          const lat = pos.coords.latitude, lng = pos.coords.longitude;
-          const acc = Math.round(pos.coords.accuracy || 0);
-          state.geo = { lat, lng, accuracy: acc, updatedAt: pos.timestamp, live: true };
-          state.yards.forEach(y => {
-            const ll = yardLL(y);
-            y.distanceKm = Math.max(0.1, Number(haversineKm(lat, lng, ll.lat, ll.lng).toFixed(1)));
-          });
-          if (!silent) {
-            showToast(acc > 150 ? `Đã định vị GPS (tín hiệu yếu ±${acc} m)` : `Đã định vị GPS thật (±${acc} m)`);
-          }
-          if (state.currentScreen === 'map' || state.currentScreen === 'qc') renderAppScreen();
+          const acc = Math.round(pos.coords.accuracy || 999);
+          const isGreat = acc <= 20;
+          applyPos(pos, isGreat);
+          if (isGreat) stopGpsWatch();
         },
         err => {
+          stopGpsWatch();
           if (silent) return;
           const msg = err.code === 1
-            ? 'Chưa cấp quyền GPS. Hãy bật quyền Vị trí trong cài đặt trình duyệt.'
+            ? 'Chưa cấp quyền GPS. Hãy bật quyền Vị trí trong cài đặt Safari/Chrome.'
             : err.code === 2
               ? 'Không lấy được tín hiệu GPS. Hãy bật Dịch vụ vị trí trên điện thoại.'
-              : 'Định vị GPS quá thời gian. Đang hiển thị vị trí mặc định.';
+              : 'Định vị GPS quá thời gian. Hãy đứng gần cửa sổ/ngoài trời rồi thử lại.';
           showToast(msg, 'error');
         },
-        { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
       );
+
+      // Dừng sau 12 giây và giữ mẫu GPS chính xác nhất thu được
+      _gpsTimer = setTimeout(() => {
+        stopGpsWatch();
+        if (resolvedOnce && !silent && state.geo) {
+          showToast(`Đã khóa GPS tốt nhất (±${state.geo.accuracy} m)`);
+        }
+      }, 12000);
     }
 
     function handleGeo(allowed) {
@@ -2307,6 +2495,7 @@
             <!-- Scrollable Yard Cards List -->
             <div class="lg:col-span-5 space-y-3 lg:max-h-[440px] lg:overflow-y-auto pr-1">
               <div class="text-xs font-bold text-ink-600 px-1">Tìm thấy ${filteredYards.length} vựa phù hợp</div>
+              ${filteredYards.length === 0 ? `<div class="bg-white rounded-2xl p-6 border border-line text-center text-xs text-ink-600 space-y-2"><div class="font-bold text-ink-900">Chưa có vựa nào trong khu vực</div><p>Tài khoản mới không chứa vựa mẫu. Bạn vẫn có thể định vị GPS chuẩn xác trên Google Maps bên cạnh hoặc mở Camera quay/chụp GPS.</p></div>` : ''}
               ${filteredYards.map(y => {
                 const sel = y.id === state.selectedYardId;
                 return `
@@ -2608,6 +2797,7 @@
           </div>
 
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            ${list.length === 0 ? `<div class="md:col-span-2 bg-white rounded-2xl p-8 border border-line text-center text-sm text-ink-600">Chưa có lô hàng nào. Tài khoản mới được làm sạch hoàn toàn.</div>` : ''}
             ${list.map(b => `
               <div class="bg-white rounded-2xl p-5 border border-line shadow-card flex flex-col justify-between space-y-4">
                 <div class="space-y-3">
@@ -2705,6 +2895,7 @@
           </div>
 
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            ${state.listings.length === 0 ? `<div class="md:col-span-2 bg-white rounded-2xl p-8 border border-line text-center text-sm text-ink-600">Chưa có tin đăng nào. Bấm <b>+ Đăng tin mới</b> để bắt đầu.</div>` : ''}
             ${state.listings.map(l => `
               <div class="bg-white rounded-2xl border border-line shadow-card overflow-hidden flex flex-col sm:flex-row">
                 <img src="${l.thumb}" alt="" class="w-full sm:w-36 h-40 sm:h-auto object-cover shrink-0" />
@@ -3034,14 +3225,11 @@
         try {
           const res = await apiFetch('/me', { method: 'GET' });
           if (res.ok && res.data) {
-            state.user.displayName = res.data.name || res.data.phone;
-            state.user.role = res.data.role || state.user.role;
-            state.user.primaryPhone = res.data.phone || state.user.primaryPhone;
-            state.user.plan = res.data.plan_type || 'FREE';
+            resetUserDataToClean(res.data);
             switchTopView('app');
             syncAppChrome();
             navigateTo('home');
-            showToast(`Đã khôi phục phiên đăng nhập (${state.user.role})`);
+            showToast(`Đã đăng nhập lại (${state.user.email || state.user.role})`);
           } else if (res.status === 401) {
             localStorage.removeItem('pc_access_token');
           }
@@ -3091,8 +3279,9 @@ const S = state;
 S.weigh = { step: 0, depotKg: 25000, factoryKg: 24920, bags: 500, moist: 3.4, std: 2, price: 14500000 };
 S.creditMonth = 3; S.shareConsent = false; S.adjustments = [];
 
-const TITLES = { home:'Tổng quan vận hành', map:'Bản đồ vựa vệ tinh', detail:'Chi tiết vựa & Tách đơn', batches:'Lô hàng & Thanh toán VietQR', listings:'Tin đăng của tôi', profile:'Hồ sơ đơn vị & MST', ledger:'Sổ đối soát 4 cờ & KYC', weigh:'Cân 3 nhịp & kiểm tra chất lượng', plans:'Thuê bao & hồ sơ tín nhiệm', campaigns:'Kỳ gom', admin:'Quản trị người dùng' };
+const TITLES = { home:'Tổng quan vận hành', map:'Bản đồ vựa vệ tinh', detail:'Chi tiết vựa & Tách đơn', batches:'Lô hàng & Thanh toán VietQR', listings:'Tin đăng của tôi', profile:'Hồ sơ đơn vị & MST', ledger:'Sổ đối soát 4 cờ & KYC', weigh:'Camera quay/chụp GPS & KCS', plans:'Thuê bao & hồ sơ tín nhiệm', campaigns:'Kỳ gom', admin:'Quản trị người dùng' };
 function navigateTo(screen) {
+  if (S.screen === 'weigh' && screen !== 'weigh' && typeof stopQcCamera === 'function') stopQcCamera();
   S.screen = screen;
   ['side-admin', 'mob-admin-sheet'].forEach(i => { const e = document.getElementById(i); if (e) e.classList.toggle('hidden', S.user.role !== 'ADMIN'); });
   document.getElementById('topBarTitle').textContent = TITLES[screen] || 'PLASTCONNECT';
@@ -3108,6 +3297,9 @@ function navigateTo(screen) {
     el.classList.toggle('text-brand-700', on); el.classList.toggle('bg-brand-50', on); el.classList.toggle('text-ink-400', !on);
   });
   renderAppScreen(); syncAppChrome(); window.scrollTo({ top: 0 });
+  if (screen === 'weigh') {
+    if (typeof loadQcRecords === 'function' && !S.qcRecordsLoaded) loadQcRecords();
+  }
 }
 function renderAppScreen() {
   const map = { home: renderHome, map: renderMap, detail: renderYardDetail, batches: renderBatches, listings: renderListings, profile: renderProfile, ledger: renderLedger, weigh: renderWeigh, plans: renderPlans, campaigns: () => { if (!S.campaignsLoaded) loadCampaigns(); return renderCampaigns(); }, admin: () => { if (!S.adminLoaded) loadAdminUsers(); return renderAdmin(); } };
@@ -3442,20 +3634,39 @@ function renderMap() {
   const key = localStorage.getItem(GM_KEY);
   const c = gmCenter();
   const gpsLive = !!(state.geo && state.geo.live);
+  const acc = gpsLive ? (state.geo.accuracy || 0) : 0;
+  const accBadge = !gpsLive
+    ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">Chưa khóa GPS</span>'
+    : acc <= 30
+      ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-brand-50 text-brand-700">Rất chuẩn ±${acc} m</span>`
+      : acc <= 100
+        ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">Khá chuẩn ±${acc} m</span>`
+        : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-700">Tín hiệu yếu ±${acc} m</span>`;
   const gpsLabel = gpsLive
-    ? `GPS thật: ${c.lat.toFixed(5)}, ${c.lng.toFixed(5)} (±${state.geo.accuracy} m)`
+    ? `${c.lat.toFixed(6)}, ${c.lng.toFixed(6)}`
     : `Vị trí mặc định: ${c.lat.toFixed(4)}, ${c.lng.toFixed(4)}`;
-  const gpsBar = `<div class="bg-white border border-line rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-2.5">
-    <div class="flex items-center gap-2 text-xs text-ink-700">
-      <span class="w-2.5 h-2.5 rounded-full ${gpsLive ? 'bg-brand-600' : 'bg-amber-500'}"></span>
-      <span class="font-mono font-semibold">${gpsLabel}</span>
-    </div>
-    <div class="flex items-center gap-2">
-      <button type="button" onclick="requestRealGps(false)" class="px-3.5 py-2 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold flex items-center gap-1.5">
-        <i data-lucide="crosshair" class="w-3.5 h-3.5"></i>
-        <span>Định vị GPS của tôi</span>
-      </button>
-      <a href="https://www.google.com/maps/search/?api=1&query=${c.lat},${c.lng}" target="_blank" rel="noopener" class="px-3.5 py-2 rounded-xl border border-line hover:bg-canvas text-xs font-bold text-ink-700">Mở Google Maps ↗</a>
+  const gpsAddr = (gpsLive && state.geo.address) ? state.geo.address : (gpsLive ? 'Đang tra cứu địa chỉ...' : 'Bấm "Định vị GPS của tôi" để lấy đúng vị trí thực tế');
+  const gpsBar = `<div class="bg-white border border-line rounded-2xl p-4 space-y-2.5">
+    <div class="flex flex-wrap items-center justify-between gap-2.5">
+      <div class="space-y-1 min-w-0">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="w-2.5 h-2.5 rounded-full ${gpsLive ? 'bg-brand-600' : 'bg-amber-500'}"></span>
+          <span class="font-mono text-xs font-bold text-ink-900">${gpsLabel}</span>
+          ${accBadge}
+        </div>
+        <div id="gpsAddressEl" class="text-xs text-ink-600 break-words">${esc(gpsAddr)}</div>
+      </div>
+      <div class="flex items-center gap-2 flex-wrap">
+        <button type="button" onclick="requestRealGps(false)" class="px-3.5 py-2 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold flex items-center gap-1.5">
+          <i data-lucide="crosshair" class="w-3.5 h-3.5"></i>
+          <span>Định vị GPS của tôi</span>
+        </button>
+        <button type="button" onclick="navigateTo('weigh')" class="px-3.5 py-2 rounded-xl bg-canvas border border-line hover:bg-brand-50 text-xs font-bold text-ink-800 flex items-center gap-1.5">
+          <i data-lucide="camera" class="w-3.5 h-3.5 text-brand-700"></i>
+          <span>Mở Camera GPS</span>
+        </button>
+        <a href="https://www.google.com/maps/search/?api=1&query=${c.lat},${c.lng}" target="_blank" rel="noopener" class="px-3.5 py-2 rounded-xl border border-line hover:bg-canvas text-xs font-bold text-ink-700">Mở Google Maps ↗</a>
+      </div>
     </div>
   </div>`;
 
@@ -3466,7 +3677,8 @@ function renderMap() {
     banner = '<div class="flex items-center justify-between text-xs text-ink-600 px-1"><span>Đang dùng Google Maps JS API (có ghim & vòng bán kính).</span><button onclick="clearGKey()" class="font-bold text-brand-700 hover:underline">Tắt khóa API</button></div>';
     setTimeout(initGMap, 0);
   } else {
-    const embedSrc = `https://maps.google.com/maps?q=${c.lat},${c.lng}&z=14&output=embed`;
+    const zoom = gpsLive ? 17 : 13;
+    const embedSrc = `https://maps.google.com/maps?q=${c.lat},${c.lng}&z=${zoom}&hl=vi&output=embed`;
     html = html.replace(/<!-- Cartographic SVG Radar Map -->[\s\S]*?(?=\s*<!-- Scrollable Yard Cards List -->)/,
       `<div class="lg:col-span-7 rounded-2xl border border-line overflow-hidden relative bg-canvas" style="height: 440px;"><iframe title="Google Maps" src="${embedSrc}" class="w-full h-full border-0" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe></div>`);
     banner = '<details class="bg-white border border-line rounded-2xl p-3.5 text-xs"><summary class="font-bold text-ink-700 cursor-pointer">Tùy chọn nâng cao: Dán khóa Google Maps JavaScript API để hiện ghim các vựa trên bản đồ</summary><div class="flex flex-col sm:flex-row gap-2 mt-3"><input id="gmKey" aria-label="Khóa Google Maps API" placeholder="AIza..." class="px-3.5 py-2.5 rounded-xl border border-line text-sm font-mono flex-1" /><button onclick="saveGKey()" class="px-4 py-2.5 rounded-xl bg-brand-700 text-white text-xs font-bold shrink-0">Bật API</button></div></details>';
@@ -3601,17 +3813,17 @@ async function adminPatch(id, body) {
 function renderAdmin() {
   const roles = [['FACTORY', 'Nhà máy'], ['WORKSHOP', 'Xưởng gom'], ['DEPOT', 'Vựa'], ['ADMIN', 'Quản trị']];
   const sel = 'px-2 py-1.5 rounded-lg border border-line text-xs bg-white';
-  const rows = S.adminUsers.map(u => { const self = u.phone === S.user.primaryPhone;
-    return `<tr><td class="py-3 px-4 font-semibold">${esc(u.name)}</td><td class="px-3 font-mono">${esc(u.phone)}</td>
+  const rows = S.adminUsers.map(u => { const self = (u.email && u.email === S.user.email) || (u.phone && u.phone === S.user.primaryPhone);
+    return `<tr><td class="py-3 px-4 font-semibold">${esc(u.name)}</td><td class="px-3 font-mono">${esc(u.email || u.phone || '—')}</td><td class="px-3 font-mono">${esc(u.phone || '—')}</td>
+      <td class="px-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${u.is_verified ? 'bg-brand-50 text-brand-700' : 'bg-amber-100 text-amber-800'}">${u.is_verified ? 'Đã xác thực' : 'Chưa xác thực'}</span></td>
       <td class="px-3"><select ${self ? 'disabled' : ''} onchange="adminPatch('${esc(u.id)}', { role: this.value })" class="${sel}" aria-label="Vai trò">${roles.map(r => `<option value="${r[0]}" ${u.role === r[0] ? 'selected' : ''}>${r[1]}</option>`).join('')}</select></td>
-      <td class="px-3"><select onchange="if (this.value) adminPatch('${esc(u.id)}', { organization_id: this.value })" class="${sel} max-w-[180px]" aria-label="Tổ chức"><option value="">${u.organization_id ? 'Đã gắn tổ chức' : 'Chưa gắn'}</option>${S.adminOrgs.map(o => `<option value="${esc(o.id)}" ${o.id === u.organization_id ? 'selected' : ''}>${esc(o.name)} (${esc(o.type)})</option>`).join('')}</select></td>
-      <td class="px-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${u.is_active ? 'bg-brand-50 text-brand-700' : 'bg-red-100 text-red-700'}">${u.is_active ? 'Đang hoạt động' : 'Đã khóa'}</span></td>
+      <td class="px-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${u.is_active ? 'bg-brand-50 text-brand-700' : 'bg-red-100 text-red-700'}">${u.is_active ? 'Hoạt động' : 'Đã khóa'}</span></td>
       <td class="px-4 text-right">${self ? '' : `<button onclick="adminPatch('${esc(u.id)}', { is_active: ${!u.is_active} })" class="font-bold hover:underline ${u.is_active ? 'text-red-700' : 'text-brand-700'}">${u.is_active ? 'Khóa' : 'Mở khóa'}</button>`}</td></tr>`; }).join('');
   return `<div class="bg-white border border-line rounded-2xl overflow-hidden fade-in">
-    <div class="px-5 py-4 border-b border-line flex items-center justify-between gap-3 flex-wrap"><div><h2 class="font-bold text-sm">Người dùng</h2><p class="text-xs text-ink-600 mt-0.5">Đổi vai trò, gắn tổ chức hoặc khóa tài khoản. Thay đổi có hiệu lực ngay.</p></div>
+    <div class="px-5 py-4 border-b border-line flex items-center justify-between gap-3 flex-wrap"><div><h2 class="font-bold text-sm">Người dùng trong Database (plastconnect.db)</h2><p class="text-xs text-ink-600 mt-0.5">Đổi vai trò hoặc khóa tài khoản. Thay đổi có hiệu lực ngay.</p></div>
       <button onclick="S.adminLoaded=false; renderAppScreen()" class="px-3 py-2 rounded-xl border border-line text-xs font-bold hover:bg-canvas">Tải lại</button></div>
     ${S.adminMsg ? `<div class="m-4 p-3 rounded-xl bg-red-50 border border-red-200 text-sm text-red-800">${esc(S.adminMsg)}</div>` : ''}
-    <div class="overflow-x-auto"><table class="w-full text-left text-xs"><thead><tr class="bg-canvas text-ink-600"><th class="py-2.5 px-4">Họ tên</th><th class="px-3">Số điện thoại</th><th class="px-3">Vai trò</th><th class="px-3">Tổ chức</th><th class="px-3">Trạng thái</th><th class="px-4"></th></tr></thead><tbody class="divide-y divide-line">${rows}</tbody></table></div></div>`;
+    <div class="overflow-x-auto"><table class="w-full text-left text-xs"><thead><tr class="bg-canvas text-ink-600"><th class="py-2.5 px-4">Họ tên</th><th class="px-3">Email</th><th class="px-3">SĐT</th><th class="px-3">Xác thực</th><th class="px-3">Vai trò</th><th class="px-3">Trạng thái</th><th class="px-4"></th></tr></thead><tbody class="divide-y divide-line">${rows}</tbody></table></div></div>`;
 }
 addEventListener('DOMContentLoaded', () => {
   const b = document.createElement('button'); b.id = 'side-admin';
@@ -3638,20 +3850,314 @@ function qcSizeClass(v) {
   if (v <= 12) return ['Đạt, từ 6 đến 12 mm', true]; return ['Quá cỡ, trên 12 mm', false];
 }
 function qcSet(k, v) { S.qc[k] = v; renderAppScreen(); }
-function qcRec() {
-  if (S.qc.recOn) return; clearInterval(S.qc.recTimer);
-  Object.assign(S.qc, { recOn: true, recSec: 0, recDone: false, stir: false }); renderAppScreen();
-  S.qc.recTimer = setInterval(() => {   /* mô phỏng nhanh: 12 giây quay thật được rút còn 3 giây */
-    S.qc.recSec++; const e = document.getElementById('qcClock'); if (e) e.textContent = '0:' + String(S.qc.recSec).padStart(2, '0');
-    if (S.qc.recSec >= 12) { clearInterval(S.qc.recTimer); Object.assign(S.qc, { recOn: false, recDone: true }); renderAppScreen(); showToast('Đã quay xong, tự đóng dấu giờ, GPS và mã lô'); }
-  }, 250);
+window._qcCamStream = null;
+window._qcCamFacing = 'environment';
+window._qcMediaRecorder = null;
+window._qcRecChunks = [];
+window._qcClockTimer = null;
+S.qcRecords = S.qcRecords || [];
+S.qcRecordsLoaded = !!S.qcRecordsLoaded;
+
+function _qcStampText() {
+  const nowStr = new Date().toLocaleString('vi-VN');
+  const gps = (state.geo && state.geo.live)
+    ? `GPS ${state.geo.lat.toFixed(6)}, ${state.geo.lng.toFixed(6)} (±${state.geo.accuracy}m)`
+    : 'GPS chưa khóa';
+  const batch = (S.qc && S.qc.batchCode) || (S.batches[0] ? S.batches[0].id : 'QC');
+  return `${nowStr} | ${gps} | ${batch}`;
 }
+
+function stopQcCamera() {
+  if (window._qcClockTimer) { clearInterval(window._qcClockTimer); window._qcClockTimer = null; }
+  if (window._qcMediaRecorder && window._qcMediaRecorder.state !== 'inactive') {
+    try { window._qcMediaRecorder.stop(); } catch (_) {}
+  }
+  window._qcMediaRecorder = null;
+  if (window._qcCamStream) {
+    window._qcCamStream.getTracks().forEach(t => { try { t.stop(); } catch (_) {} });
+    window._qcCamStream = null;
+  }
+  clearInterval(S.qc.recTimer);
+  S.qc.recOn = false;
+  S.qc.camOn = false;
+}
+
+async function startQcCamera() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    showToast('Trình duyệt không hỗ trợ mở camera trực tiếp — hãy dùng nút "Chụp bằng Camera máy"', 'error');
+    return;
+  }
+  if (!window.isSecureContext && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+    showToast('Camera trên điện thoại bắt buộc mở qua link https://', 'error');
+    return;
+  }
+  stopQcCamera();
+  if (!state.geo || !state.geo.live) requestRealGps(true);
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: window._qcCamFacing }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false
+    });
+    window._qcCamStream = stream;
+    S.qc.camOn = true;
+    renderAppScreen();
+    setTimeout(() => {
+      const v = document.getElementById('qcCamVideo');
+      if (v) { v.srcObject = stream; v.play().catch(() => {}); }
+      updateGpsOverlayText();
+      window._qcClockTimer = setInterval(updateGpsOverlayText, 1000);
+    }, 50);
+    showToast('Đã bật camera — đang tự đồng bộ GPS chuẩn xác');
+  } catch (e) {
+    const msg = e && e.name === 'NotAllowedError'
+      ? 'Chưa cấp quyền Camera. Hãy bấm Cho phép hoặc bật trong cài đặt trình duyệt.'
+      : 'Không mở được camera trực tiếp. Bạn có thể dùng nút "Chụp/Quay bằng Camera máy".';
+    showToast(msg, 'error');
+  }
+}
+
+async function toggleQcFacing() {
+  window._qcCamFacing = window._qcCamFacing === 'environment' ? 'user' : 'environment';
+  await startQcCamera();
+}
+
+function _drawWatermarkOnCanvas(canvas, ctx) {
+  const w = canvas.width, h = canvas.height;
+  const barH = Math.max(64, Math.round(h * 0.14));
+  ctx.fillStyle = 'rgba(13, 30, 26, 0.80)';
+  ctx.fillRect(0, h - barH, w, barH);
+  const pad = Math.max(12, Math.round(w * 0.02));
+  const fs = Math.max(14, Math.round(barH * 0.24));
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = `bold ${fs}px monospace`;
+  ctx.fillText(_qcStampText(), pad, h - barH + fs + Math.round(barH * 0.12));
+  ctx.fillStyle = '#D1FAE5';
+  ctx.font = `${Math.max(12, Math.round(fs * 0.88))}px sans-serif`;
+  const line2 = (state.geo && state.geo.address)
+    ? state.geo.address.slice(0, 90)
+    : `Người chụp: ${state.user.displayName || state.user.email || 'Khách'}`;
+  ctx.fillText(line2, pad, h - Math.round(barH * 0.2));
+}
+
+async function saveQcRecordToDb(mediaType, durationSec = 0) {
+  const token = localStorage.getItem('pc_access_token');
+  if (!token) return;
+  try {
+    const payload = {
+      media_type: mediaType,
+      batch_code: (S.qc.batchCode || '').trim(),
+      lat: (state.geo && state.geo.live) ? state.geo.lat : null,
+      lng: (state.geo && state.geo.live) ? state.geo.lng : null,
+      accuracy_m: (state.geo && state.geo.live) ? state.geo.accuracy : null,
+      address: (state.geo && state.geo.address) ? state.geo.address : '',
+      note: (S.qc.note || '').trim(),
+      duration_sec: durationSec
+    };
+    const res = await apiFetch('/qc/records', { method: 'POST', body: JSON.stringify(payload) });
+    if (res.ok && res.data) {
+      S.qcRecords.unshift(res.data);
+      S.qcRecordsLoaded = true;
+    }
+  } catch (_) {}
+}
+
+async function loadQcRecords() {
+  const token = localStorage.getItem('pc_access_token');
+  S.qcRecordsLoaded = true;
+  if (!token) { S.qcRecords = []; return; }
+  try {
+    const res = await apiFetch('/qc/records', { method: 'GET' });
+    if (res.ok && Array.isArray(res.data)) {
+      S.qcRecords = res.data;
+      if (S.screen === 'weigh' && !window._qcCamStream) renderAppScreen();
+    }
+  } catch (_) {}
+}
+
+async function qcCapturePhoto() {
+  const v = document.getElementById('qcCamVideo');
+  if (!v || !window._qcCamStream || !v.videoWidth) {
+    showToast('Hãy bấm "Mở Camera" trước khi chụp ảnh', 'error');
+    return;
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = v.videoWidth;
+  canvas.height = v.videoHeight;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
+  _drawWatermarkOnCanvas(canvas, ctx);
+  S.qc.photoUrl = canvas.toDataURL('image/jpeg', 0.9);
+  S.qc.recDone = true;
+  await saveQcRecordToDb('photo', 0);
+  showToast('Đã chụp ảnh đóng dấu GPS & lưu vào database!');
+  if (window._qcCamStream) {
+    const previewWrap = document.getElementById('qcMediaPreview');
+    if (previewWrap) previewWrap.innerHTML = _qcMediaPreviewHtml();
+    const histWrap = document.getElementById('qcHistoryWrap');
+    if (histWrap) histWrap.innerHTML = _qcHistoryHtml();
+    lucide.createIcons();
+  } else {
+    renderAppScreen();
+  }
+}
+
+function qcToggleVideoRec() {
+  if (S.qc.recOn) {
+    if (window._qcMediaRecorder && window._qcMediaRecorder.state !== 'inactive') {
+      window._qcMediaRecorder.stop();
+    }
+    return;
+  }
+  if (!window._qcCamStream) {
+    showToast('Hãy bấm "Mở Camera" trước khi quay video', 'error');
+    return;
+  }
+  if (typeof MediaRecorder === 'undefined') {
+    showToast('Trình duyệt không hỗ trợ quay trực tiếp — hãy dùng nút "Quay bằng Camera máy"', 'error');
+    return;
+  }
+  const mime = MediaRecorder.isTypeSupported('video/mp4') ? 'video/mp4'
+    : (MediaRecorder.isTypeSupported('video/webm;codecs=vp8') ? 'video/webm;codecs=vp8' : 'video/webm');
+  window._qcRecChunks = [];
+  let mr;
+  try {
+    mr = new MediaRecorder(window._qcCamStream, { mimeType: mime });
+  } catch (_) {
+    mr = new MediaRecorder(window._qcCamStream);
+  }
+  window._qcMediaRecorder = mr;
+  S.qc.recOn = true;
+  S.qc.recSec = 0;
+  mr.ondataavailable = e => { if (e.data && e.data.size > 0) window._qcRecChunks.push(e.data); };
+  mr.onstop = async () => {
+    clearInterval(S.qc.recTimer);
+    const dur = S.qc.recSec;
+    S.qc.recOn = false;
+    S.qc.recDone = true;
+    const blob = new Blob(window._qcRecChunks, { type: mr.mimeType || 'video/webm' });
+    if (S.qc.videoUrl) { try { URL.revokeObjectURL(S.qc.videoUrl); } catch (_) {} }
+    S.qc.videoUrl = URL.createObjectURL(blob);
+    S.qc.videoExt = (mr.mimeType || '').includes('mp4') ? 'mp4' : 'webm';
+    await saveQcRecordToDb('video', dur);
+    showToast(`Đã quay xong (${dur}s), đóng dấu GPS & lưu vào database!`);
+    const previewWrap = document.getElementById('qcMediaPreview');
+    if (previewWrap && window._qcCamStream) {
+      previewWrap.innerHTML = _qcMediaPreviewHtml();
+      const histWrap = document.getElementById('qcHistoryWrap');
+      if (histWrap) histWrap.innerHTML = _qcHistoryHtml();
+      const recBtn = document.getElementById('qcRecBtn');
+      if (recBtn) { recBtn.textContent = 'Quay video mới'; recBtn.className = 'px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold'; }
+      const dot = document.getElementById('qcRecDot');
+      if (dot) dot.className = 'w-2.5 h-2.5 rounded-full bg-brand-400';
+      lucide.createIcons();
+    } else {
+      renderAppScreen();
+    }
+  };
+  mr.start();
+  const recBtn = document.getElementById('qcRecBtn');
+  if (recBtn) { recBtn.textContent = 'Dừng quay (đang ghi...)'; recBtn.className = 'px-3.5 py-2 rounded-xl bg-ink-900 text-white text-xs font-bold animate-pulse'; }
+  const dot = document.getElementById('qcRecDot');
+  if (dot) dot.className = 'w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse';
+  clearInterval(S.qc.recTimer);
+  S.qc.recTimer = setInterval(() => {
+    S.qc.recSec++;
+    const e = document.getElementById('qcClock');
+    if (e) e.textContent = '0:' + String(S.qc.recSec).padStart(2, '0');
+    if (S.qc.recSec >= 15 && window._qcMediaRecorder && window._qcMediaRecorder.state === 'recording') {
+      window._qcMediaRecorder.stop();
+    }
+  }, 1000);
+}
+
+function qcHandleNativeFile(input, type) {
+  const file = input.files && input.files[0];
+  if (!file) return;
+  if (!state.geo || !state.geo.live) requestRealGps(true);
+  if (type === 'photo') {
+    const reader = new FileReader();
+    reader.onload = ev => {
+      const img = new Image();
+      img.onload = async () => {
+        const canvas = document.createElement('canvas');
+        const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        _drawWatermarkOnCanvas(canvas, ctx);
+        S.qc.photoUrl = canvas.toDataURL('image/jpeg', 0.9);
+        S.qc.recDone = true;
+        await saveQcRecordToDb('photo', 0);
+        showToast('Đã nhận ảnh từ camera máy, đóng dấu GPS & lưu DB!');
+        renderAppScreen();
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+  } else {
+    if (S.qc.videoUrl) { try { URL.revokeObjectURL(S.qc.videoUrl); } catch (_) {} }
+    S.qc.videoUrl = URL.createObjectURL(file);
+    S.qc.videoExt = file.name.endsWith('.mp4') ? 'mp4' : 'webm';
+    S.qc.recDone = true;
+    saveQcRecordToDb('video', 0).then(() => {
+      showToast('Đã nhận video từ camera máy & lưu GPS vào DB!');
+      renderAppScreen();
+    });
+  }
+}
+
+function qcRec() {
+  if (!window._qcCamStream) { startQcCamera(); return; }
+  qcToggleVideoRec();
+}
+
+function _qcMediaPreviewHtml() {
+  const q = S.qc;
+  if (!q.photoUrl && !q.videoUrl) return '';
+  return `<div class="grid sm:grid-cols-2 gap-3 pt-2">
+    ${q.photoUrl ? `<div class="border border-line rounded-xl overflow-hidden bg-white">
+      <img src="${q.photoUrl}" alt="Ảnh đóng dấu GPS" class="w-full h-44 object-cover" />
+      <div class="p-2.5 flex items-center justify-between gap-2 text-xs">
+        <span class="font-bold text-brand-700">Ảnh đã đóng dấu GPS</span>
+        <a href="${q.photoUrl}" download="plastconnect-gps-${Date.now()}.jpg" class="px-2.5 py-1 rounded-lg bg-brand-700 text-white font-bold">Tải ảnh</a>
+      </div>
+    </div>` : ''}
+    ${q.videoUrl ? `<div class="border border-line rounded-xl overflow-hidden bg-white">
+      <video src="${q.videoUrl}" controls playsinline class="w-full h-44 bg-black object-contain"></video>
+      <div class="p-2.5 flex items-center justify-between gap-2 text-xs">
+        <span class="font-bold text-brand-700">Video đã ghi</span>
+        <a href="${q.videoUrl}" download="plastconnect-qc-${Date.now()}.${q.videoExt || 'mp4'}" class="px-2.5 py-1 rounded-lg bg-brand-700 text-white font-bold">Tải video</a>
+      </div>
+    </div>` : ''}
+  </div>`;
+}
+
+function _qcHistoryHtml() {
+  const list = S.qcRecords || [];
+  if (list.length === 0) {
+    return '<div class="text-xs text-ink-500">Chưa có bản ghi quay/chụp GPS nào được lưu cho tài khoản này.</div>';
+  }
+  return `<div class="space-y-2">${list.slice(0, 10).map(r => {
+    const gpsTxt = r.lat != null && r.lng != null ? `${Number(r.lat).toFixed(6)}, ${Number(r.lng).toFixed(6)} (±${r.accuracy_m || '?'}m)` : 'Chưa có GPS';
+    const dt = new Date(r.captured_at).toLocaleString('vi-VN');
+    return `<div class="p-3 rounded-xl bg-canvas border border-line flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="space-y-0.5 min-w-0">
+        <div class="font-bold text-ink-900">${r.media_type === 'video' ? '🎥 Video' : '📷 Ảnh'} ${r.batch_code ? '• ' + esc(r.batch_code) : ''} <span class="font-normal text-ink-500">(${dt})</span></div>
+        <div class="font-mono text-[11px] text-brand-700">${gpsTxt}</div>
+        ${r.address ? `<div class="text-[11px] text-ink-600 truncate max-w-md">${esc(r.address)}</div>` : ''}
+      </div>
+      ${r.lat != null && r.lng != null ? `<a href="https://www.google.com/maps/search/?api=1&query=${r.lat},${r.lng}" target="_blank" rel="noopener" class="px-2.5 py-1 rounded-lg border border-line bg-white font-bold text-brand-700 shrink-0">Xem Maps ↗</a>` : ''}
+    </div>`;
+  }).join('')}</div>`;
+}
+
 function qcColorMissing() {
   const q = S.qc, m = [], sc = qcSizeClass(q.flake);
   if (!q.bagNos) m.push('Bốc thăm 10% số bao (bước 1)');
   if (!q.layer) m.push('Rải một lớp mỏng (bước 2)');
   if (!q.logo) m.push('Không che 4 góc, tem QR, dải màu (bước 2)');
-  if (!q.recDone) m.push('Quay video liền 10–15 giây (bước 3)');
+  if (!q.recDone) m.push('Chụp ảnh hoặc quay video (bước 3)');
   else if (!q.stir) m.push('Đảo nhẹ mẫu một lượt (bước 3)');
   if (!sc) m.push('Nhập kích thước mảnh (bước 4)'); else if (!sc[1]) m.push('Kích thước mảnh chưa đạt');
   if (q.swatch === null) m.push('Chọn ô màu gần nhất (bước 4)');
@@ -3694,13 +4200,61 @@ function qcPanel() {
   const thin = `<svg viewBox="0 0 120 40" class="w-full h-10" aria-hidden="true">${base}${[6, 26, 46, 66, 86, 102].map(x => `<rect x="${x}" y="29" width="12" height="4" rx="1" fill="#1565C0"/>`).join('')}</svg>`;
   const pile = `<svg viewBox="0 0 120 40" class="w-full h-10" aria-hidden="true">${base}${[[20, 29], [40, 29], [60, 29], [80, 29], [30, 24], [52, 24], [70, 24], [44, 19], [62, 19], [54, 14]].map(([x, y]) => `<rect x="${x}" y="${y}" width="12" height="4" rx="1" fill="#1565C0" transform="rotate(${(x % 3 - 1) * 14} ${x + 6} ${y + 2})"/>`).join('')}</svg>`;
   const bg = q.bagNos ? `<div class="flex flex-wrap gap-1.5">${q.bagNos.slice(0, 12).map(n => `<span class="px-2 py-1 rounded-lg bg-brand-600 text-white text-xs font-bold">#${n}</span>`).join('')}${q.bagNos.length > 12 ? `<span class="px-2 py-1 text-xs text-ink-600">+${q.bagNos.length - 12} bao nữa</span>` : ''}</div>` : '';
-  const gpsInfo = (state.geo && state.geo.live)
-    ? `GPS ${state.geo.lat.toFixed(5)}, ${state.geo.lng.toFixed(5)} (±${state.geo.accuracy}m)`
-    : `GPS mặc định ${DEMO_CENTER.lat.toFixed(4)}, ${DEMO_CENTER.lng.toFixed(4)}`;
-  const stamp = new Date().toLocaleString('vi-VN') + ' | ' + gpsInfo + ' | ' + (S.batches[0] ? S.batches[0].id : 'BATCH');
+  const gpsLive = !!(state.geo && state.geo.live);
+  const stamp = _qcStampText();
   const a = qcPct(q.s1S, q.s1W), b = qcPct(q.aS, q.aW);
+  const camBlock = `<div class="space-y-3">
+    <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-2">
+        <span class="w-2.5 h-2.5 rounded-full ${gpsLive ? 'bg-brand-600' : 'bg-amber-500'}"></span>
+        <span class="font-mono font-semibold">${gpsLive ? `GPS chuẩn: ${state.geo.lat.toFixed(6)}, ${state.geo.lng.toFixed(6)} (±${state.geo.accuracy}m)` : 'Chưa khóa GPS thật'}</span>
+      </div>
+      <button type="button" onclick="requestRealGps(false)" class="px-3 py-1.5 rounded-lg bg-brand-50 text-brand-700 font-bold hover:bg-brand-100">Cập nhật GPS</button>
+    </div>
+    <div id="qcGpsAddrEl" class="text-[11px] text-ink-600">${gpsLive && state.geo.address ? esc(state.geo.address) : 'Hãy cấp quyền GPS để tự động đóng dấu địa chỉ chính xác lên ảnh.'}</div>
+    <div class="grid sm:grid-cols-2 gap-2">
+      <input type="text" placeholder="Mã lô (tùy chọn, vd: LO-01)" value="${esc(q.batchCode || '')}" oninput="S.qc.batchCode=this.value" class="${inp}" />
+      <input type="text" placeholder="Ghi chú kiểm tra (tùy chọn)" value="${esc(q.note || '')}" oninput="S.qc.note=this.value" class="${inp}" />
+    </div>
+    <div class="relative rounded-2xl overflow-hidden bg-ink-900 border border-line" style="min-height: 220px;">
+      ${q.camOn
+        ? `<video id="qcCamVideo" autoplay playsinline muted class="w-full max-h-80 object-cover bg-black"></video>
+           <div class="absolute top-2.5 left-2.5 flex items-center gap-1.5 bg-black/60 text-white px-2.5 py-1 rounded-full text-[11px] font-mono">
+             <span id="qcRecDot" class="w-2.5 h-2.5 rounded-full ${q.recOn ? 'bg-red-500 animate-pulse' : 'bg-brand-400'}"></span>
+             <b id="qcClock">0:${String(q.recSec || 0).padStart(2, '0')}</b>
+           </div>
+           <div id="camGpsOverlay" class="absolute bottom-0 inset-x-0 bg-black/70 text-white px-3 py-2 text-[10px] font-mono break-all">${esc(stamp)}</div>`
+        : `<div class="p-8 text-center text-white/80 space-y-2">
+             <div class="text-sm font-bold">Camera trực tiếp đang tắt</div>
+             <div class="text-[11px] font-mono text-white/60 break-all">${esc(stamp)}</div>
+           </div>`}
+    </div>
+    <div class="flex flex-wrap gap-2">
+      ${!q.camOn
+        ? `<button type="button" onclick="startQcCamera()" class="px-4 py-2.5 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold">Mở Camera trực tiếp</button>`
+        : `<button type="button" onclick="qcCapturePhoto()" class="px-4 py-2.5 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold">Chụp ảnh (đóng dấu GPS)</button>
+           <button id="qcRecBtn" type="button" onclick="qcToggleVideoRec()" class="px-4 py-2.5 rounded-xl ${q.recOn ? 'bg-ink-900 text-white' : 'bg-red-600 hover:bg-red-700 text-white'} text-xs font-bold">${q.recOn ? 'Dừng quay' : 'Quay video (tối đa 15s)'}</button>
+           <button type="button" onclick="toggleQcFacing()" class="px-3.5 py-2.5 rounded-xl border border-line bg-white text-xs font-bold hover:bg-canvas">Đổi Cam trước/sau</button>
+           <button type="button" onclick="stopQcCamera(); renderAppScreen();" class="px-3.5 py-2.5 rounded-xl border border-line bg-white text-xs font-bold hover:bg-canvas">Tắt Cam</button>`}
+      <label class="px-3.5 py-2.5 rounded-xl border border-line bg-white text-xs font-bold hover:bg-canvas cursor-pointer">
+        Chụp bằng Cam máy
+        <input type="file" accept="image/*" capture="environment" class="hidden" onchange="qcHandleNativeFile(this, 'photo')" />
+      </label>
+      <label class="px-3.5 py-2.5 rounded-xl border border-line bg-white text-xs font-bold hover:bg-canvas cursor-pointer">
+        Quay bằng Cam máy
+        <input type="file" accept="video/*" capture="environment" class="hidden" onchange="qcHandleNativeFile(this, 'video')" />
+      </label>
+    </div>
+    <div id="qcMediaPreview">${_qcMediaPreviewHtml()}</div>
+    <div class="pt-2 border-t border-line space-y-2">
+      <div class="flex items-center justify-between"><span class="text-xs font-bold text-ink-800">Lịch sử quay/chụp GPS đã lưu (Database)</span><button type="button" onclick="loadQcRecords()" class="text-[11px] font-bold text-brand-700 hover:underline">Tải lại</button></div>
+      <div id="qcHistoryWrap">${_qcHistoryHtml()}</div>
+    </div>
+  </div>`;
+
   return `<div class="space-y-5 mt-5">
-    <div><h3 class="font-display font-extrabold text-lg text-brand-800">Kiểm tra chất lượng từ xa</h3><p class="text-sm text-ink-600 mt-0.5">Đo kích thước và màu sắc trong cùng một lượt quay 20–30 giây tại xưởng, bằng Bảng chuẩn Remote QC. Bản demo mô phỏng việc quay, chưa dùng camera thật.</p></div>
+    <div><h3 class="font-display font-extrabold text-lg text-brand-800">Camera quay/chụp GPS & Kiểm tra chất lượng</h3><p class="text-sm text-ink-600 mt-0.5">Chụp ảnh hoặc quay video trực tiếp từ camera điện thoại, tự động đóng dấu tọa độ GPS chuẩn xác, địa chỉ và lưu vào database.</p></div>
+    ${card('Camera thực tế & Đóng dấu GPS', 'Mặc định dùng camera sau. Ảnh chụp được tự động in tọa độ GPS, thời gian và địa chỉ lên góc dưới.', camBlock)}
     <div class="grid md:grid-cols-2 gap-4">
       ${step(1, 'Lấy mẫu và chọn mặt bảng', `<p class="text-xs text-ink-600">App bốc ngẫu nhiên 10% số bao. Lấy 50 đến 100 mảnh (khoảng 50 g), trộn đều.</p>
         <button type="button" onclick="qcDraw()" class="px-4 py-2 rounded-xl bg-ink-900 text-white text-xs font-bold">${q.bagNos ? 'Bốc thăm lại' : 'Bốc thăm ngẫu nhiên'}</button>${bg}
@@ -3708,10 +4262,7 @@ function qcPanel() {
       ${step(2, 'Rải thành một lớp mỏng', `<p class="text-xs text-ink-600">Rải đều trên lưới 10 mm, không chồng đè. Không che 4 góc định vị, tem QR và dải màu.</p>
         <div class="grid grid-cols-2 gap-3"><div>${thin}<div class="text-xs font-bold text-brand-700 mt-1">✓ Một lớp mỏng</div></div><div>${pile}<div class="text-xs font-bold text-red-700 mt-1">✗ Chồng, vón cục</div></div></div>
         ${chk('layer', 'Đã rải một lớp mỏng, không chồng đè')}${chk('logo', 'Không che 4 góc định vị, tem QR và dải màu')}`)}
-      ${step(3, 'Quay một mạch trên app', `<p class="text-xs text-ink-600">Cầm máy vuông góc 90°, lấy trọn 4 góc và tem QR. Quay liền 10–15 giây, rồi dùng tay đảo nhẹ mẫu một lượt.</p>
-        <div class="rounded-xl bg-ink-900 text-white p-3 space-y-2"><div class="flex items-center justify-between text-xs"><span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full ${q.recOn ? 'bg-red-500 animate-pulse' : q.recDone ? 'bg-leaf' : 'bg-white/40'}"></span><b id="qcClock" class="font-mono">0:${String(q.recSec).padStart(2, '0')}</b></span><span class="text-white/60">Vuông góc 90°</span></div>
-          <div class="text-[10px] font-mono text-white/70 break-all">Tự đóng dấu: ${stamp}</div></div>
-        <button type="button" onclick="qcRec()" ${q.recOn ? 'disabled' : ''} class="px-4 py-2 rounded-xl border border-line text-xs font-bold hover:bg-canvas disabled:opacity-50">${q.recOn ? 'Đang quay...' : q.recDone ? 'Quay lại' : 'Bắt đầu quay'}</button>
+      ${step(3, 'Xác nhận sau khi quay/chụp', `<p class="text-xs text-ink-600">Dùng khung Camera GPS ở trên để chụp ảnh hoặc quay 10–15 giây, sau đó xác nhận bên dưới.</p>
         ${chk('stir', 'Đã đảo nhẹ mẫu một lượt', !q.recDone)}`)}
       ${step(4, 'Đối chiếu, duyệt từ xa', `<p class="text-xs text-ink-600">KCS so mảnh với lưới và cỡ chuẩn. Mảnh băm PP đạt khi từ 6 đến 12 mm, màu đều và ít tạp.</p>
         <div class="grid grid-cols-3 gap-2 text-[11px] font-bold text-center"><span class="p-1.5 rounded bg-red-100 text-red-700">dưới 3 mm: vụn</span><span class="p-1.5 rounded bg-brand-50 text-brand-700">9 mm: đạt</span><span class="p-1.5 rounded bg-red-100 text-red-700">trên 12 mm: quá cỡ</span></div>

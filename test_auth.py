@@ -131,3 +131,35 @@ def test_phan_quyen_va_admin_quan_ly():
 
     c.patch(f"/admin/users/{wid}", headers=adm, json={"is_active": False})
     assert c.get("/me", headers=H(w)).status_code == 401
+
+
+def test_qc_records_va_co_lap_theo_tai_khoan():
+    u1 = register_and_verify("cam1@test.vn", role="WORKSHOP", name="User 1")
+    u2 = register_and_verify("cam2@test.vn", role="WORKSHOP", name="User 2")
+    # Tài khoản mới tinh chưa có bản ghi quay/chụp nào
+    assert c.get("/qc/records", headers=H(u1)).json() == []
+    assert c.get("/qc/records", headers=H(u2)).json() == []
+
+    # User 1 lưu 1 ảnh có GPS
+    p = c.post(
+        "/qc/records",
+        headers=H(u1),
+        json={
+            "media_type": "photo",
+            "batch_code": "LO-01",
+            "lat": 21.028511,
+            "lng": 105.804817,
+            "accuracy_m": 12,
+            "address": "Hà Nội, Việt Nam",
+            "note": "Ảnh kiểm tra",
+        },
+    )
+    assert p.status_code == 200
+    assert len(c.get("/qc/records", headers=H(u1)).json()) == 1
+    # User 2 đăng ký mới vẫn sạch trơn (không thấy dữ liệu User 1)
+    assert c.get("/qc/records", headers=H(u2)).json() == []
+
+    stats = c.get("/auth/stats").json()
+    assert stats["total_users"] == 2
+    assert stats["total_qc_records"] == 1
+

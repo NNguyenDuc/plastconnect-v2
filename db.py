@@ -1,10 +1,13 @@
-"""Kết nối database. Nếu backend của bạn đã có sẵn engine, Base và get_db thì xóa file này
-và đổi dòng `from db import Base, get_db` trong auth.py cho trỏ vào chỗ của bạn."""
+"""Kết nối database SQLite (hoặc PostgreSQL qua DATABASE_URL).
+Mặc định lưu toàn bộ tài khoản người dùng, mã xác thực email và bản ghi quay/chụp GPS vào file plastconnect.db.
+"""
 import os
-from sqlalchemy import create_engine
+from pathlib import Path
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
-DATABASE_URL = os.environ.get("DATABASE_URL", "sqlite:///./auth_demo.db")
+DEFAULT_DB_PATH = Path(__file__).resolve().parent / "plastconnect.db"
+DATABASE_URL = os.environ.get("DATABASE_URL", f"sqlite:///{DEFAULT_DB_PATH}")
 if DATABASE_URL.startswith("postgres://"):          # một số dịch vụ cấp địa chỉ dạng cũ này
     DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
 
@@ -17,6 +20,18 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False
 
 class Base(DeclarativeBase):
     pass
+
+
+def ensure_schema_compatible():
+    """Nếu gặp bảng users kiểu cũ (chưa có cột email/password_hash) thì đổi tên backup để tạo schema mới không lỗi."""
+    if not DATABASE_URL.startswith("sqlite"):
+        return
+    insp = inspect(engine)
+    if insp.has_table("users"):
+        cols = {c["name"] for c in insp.get_columns("users")}
+        if "email" not in cols or "password_hash" not in cols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE users RENAME TO users_legacy_backup"))
 
 
 def get_db():
