@@ -163,3 +163,23 @@ def test_qc_records_va_co_lap_theo_tai_khoan():
     assert stats["total_users"] == 2
     assert stats["total_qc_records"] == 1
 
+
+def test_quen_mat_khau_va_dat_lai():
+    register_and_verify("reset@test.vn", password="oldpassword", role="WORKSHOP", name="User Reset")
+    age_codes("reset@test.vn")
+    assert c.post("/auth/forgot-password", json={"email": "khongtontai@test.vn"}).status_code == 404
+    fp = c.post("/auth/forgot-password", json={"email": "reset@test.vn"})
+    assert fp.status_code == 200
+    code = fp.json()["demo_code"]
+
+    # Sai mã -> 400
+    assert c.post("/auth/reset-password", json={"email": "reset@test.vn", "code": "000000", "new_password": "newpassword"}).status_code == 400
+    # Đúng mã -> đổi thành công
+    rs = c.post("/auth/reset-password", json={"email": "reset@test.vn", "code": code, "new_password": "newpassword"})
+    assert rs.status_code == 200
+    assert rs.json()["access_token"]
+    # Mật khẩu cũ không dùng được nữa, mật khẩu mới đăng nhập được
+    assert c.post("/auth/login", json={"email": "reset@test.vn", "password": "oldpassword"}).status_code == 401
+    assert c.post("/auth/login", json={"email": "reset@test.vn", "password": "newpassword"}).status_code == 200
+
+

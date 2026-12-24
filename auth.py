@@ -412,6 +412,64 @@ def login(body: LoginIn, db: Session = Depends(get_db)):
     return {"access_token": make_token(user), "token_type": "bearer", "user": user_out(user)}
 
 
+class ForgotPasswordIn(BaseModel):
+    email: str
+
+
+class ResetPasswordIn(BaseModel):
+    email: str
+    code: str
+    new_password: str
+
+
+@router.post("/auth/forgot-password")
+def forgot_password(body: ForgotPasswordIn, request: Request, db: Session = Depends(get_db)):
+    check_ip_rate_limit(request)
+    email = normalize_email(body.email)
+    user = db.scalar(select(User).where(User.email == email))
+    if not user:
+        raise HTTPException(404, "Email này chưa được đăng ký trong hệ thống")
+    if not user.is_active:
+        raise HTTPException(403, "Tài khoản đã bị khóa")
+    code = _issue_email_code(email, user.name, db)
+    out = {"ok": True, "email": email, "expires_in": int(CODE_TTL.total_seconds())}
+    if DEV_MODE:
+        out["demo_code"] = code
+    return out
+
+
+@router.post("/auth/reset-password")
+def reset_password(body: ResetPasswordIn, db: Session = Depends(get_db)):
+    email, now = normalize_email(body.email), utcnow()
+    if len(body.new_password or "") < 6:
+        raise HTTPException(422, "Mật khẩu mới phải có ít nhất 6 ký tự")
+    rec = db.scalars(
+        select(EmailCode)
+        .where(EmailCode.email == email, EmailCode.consumed_at.is_(None))
+        .order_by(EmailCode.created_at.desc())
+    ).first()
+    if not rec or aware(rec.expires_at) < now:
+        raise HTTPException(400, "Mã xác thực không đúng hoặc đã hết hạn")
+    if rec.attempts >= MAX_ATTEMPTS:
+        raise HTTPException(429, "Nhập sai quá nhiều lần, hãy yêu cầu gửi lại mã mới")
+    if not hmac.compare_digest(hash_code(email, body.code.strip()), rec.code_hash):
+        rec.attempts += 1
+        db.commit()
+        raise HTTPException(400, "Mã xác thực không đúng hoặc đã hết hạn")
+
+    user = db.scalar(select(User).where(User.email == email))
+    if not user:
+        raise HTTPException(404, "Không tìm thấy tài khoản")
+    if not user.is_active:
+        raise HTTPException(403, "Tài khoản đã bị khóa")
+
+    user.password_hash = hash_password(body.new_password)
+    user.is_verified = True
+    rec.consumed_at = now
+    db.commit()
+    return {"access_token": make_token(user), "token_type": "bearer", "user": user_out(user)}
+
+
 @router.get("/me")
 def me(user: User = Depends(current_user)):
     return user_out(user)
