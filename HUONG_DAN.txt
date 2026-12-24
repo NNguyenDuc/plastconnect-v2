@@ -1,0 +1,14 @@
+CHẠY PLASTCONNECT TRÊN MÁY BẠN
+
+1. Cài Python 3.10 trở lên (python.org). Khi cài, tick "Add Python to PATH".
+2. Giải nén thư mục này. Giữ nguyên cấu trúc: thư mục "web" nằm cạnh main.py.
+3. Windows: mở chay.bat bằng Notepad, sửa số điện thoại ở dòng ADMIN_PHONES thành số của bạn, lưu lại.
+   Linux/Mac: mở terminal trong thư mục này và chạy:  ADMIN_PHONES=0908xxxxxx bash chay.sh
+   (Ubuntu/Debian cần:  sudo apt install python3 python3-venv)
+4. Bấm đúp chay.bat. Lần đầu sẽ cài thư viện, sau đó trình duyệt tự mở http://localhost:8000/app/
+5. Bấm Đăng ký, nhập đúng số điện thoại ở bước 3. Mã OTP hiện trong khung "mã mẫu".
+   Vào được app thì trong menu có mục "Quản trị người dùng".
+6. Muốn dừng: bấm Ctrl+C trong cửa sổ đen.
+
+Dữ liệu người dùng lưu trong file auth_demo.db cạnh main.py. Xóa file này để làm lại từ đầu.
+Chạy bài kiểm tra:  pip install pytest httpx  rồi  python -m pytest -q
