@@ -3383,7 +3383,7 @@ const S = state;
 S.weigh = { step: 0, depotKg: 25000, factoryKg: 24920, bags: 500, moist: 3.4, std: 2, price: 14500000 };
 S.creditMonth = 3; S.shareConsent = false; S.adjustments = [];
 
-const TITLES = { home:'Tổng quan vận hành', map:'Bản đồ vựa vệ tinh', detail:'Chi tiết vựa & Tách đơn', batches:'Lô hàng & Thanh toán VietQR', listings:'Tin đăng của tôi', profile:'Hồ sơ đơn vị & MST', ledger:'Sổ đối soát 4 cờ & KYC', weigh:'Camera quay/chụp GPS & KCS', plans:'Thuê bao & hồ sơ tín nhiệm', campaigns:'Kỳ gom', be2:'Tài chính & Báo cáo (BE2)', admin:'Quản trị người dùng' };
+const TITLES = { home:'Tổng quan vận hành', map:'Bản đồ vựa vệ tinh', detail:'Chi tiết vựa & Tách đơn', batches:'Lô hàng & Thanh toán VietQR', listings:'Tin đăng của tôi', profile:'Hồ sơ đơn vị & MST', ledger:'Sổ đối soát 4 cờ & KYC', weigh:'Camera quay/chụp GPS & KCS', plans:'Thuê bao & hồ sơ tín nhiệm', campaigns:'Kỳ gom', be2:'Tài chính & Báo cáo TT133', admin:'Quản trị người dùng' };
 function navigateTo(screen) {
   if (S.screen === 'weigh' && screen !== 'weigh' && typeof stopQcCamera === 'function') stopQcCamera();
   S.screen = screen;
@@ -4515,65 +4515,176 @@ async function be2DownloadExcel() {
   }
 }
 
+function be2FmtVnd(v) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return '—';
+  return n.toLocaleString('vi-VN') + ' đ';
+}
+
+function be2FmtKg(v) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return '—';
+  return n.toLocaleString('vi-VN') + ' kg';
+}
+
+function be2KV(rows) {
+  return `<div class="divide-y divide-line text-xs">${rows.map(([k, v]) =>
+    `<div class="py-2 flex items-center justify-between gap-3"><span class="text-ink-500">${k}</span><span class="font-semibold text-ink-900 text-right">${v}</span></div>`
+  ).join('')}</div>`;
+}
+
 function renderBe2() {
   const b = S.be2;
-  const cp = b.creditProfile;
+  const cp = b.creditProfile || null;
+  const mr = b.monthlyReport || null;
+  const pay = b.payments || null;
+  const rec = b.reconHistory || null;
   const consentOn = !!(cp && (cp.consent_granted ?? cp.consent));
+  const hasWarn = b.statements.some(s => s && s.non_cash_warning);
+  const payItems = Array.isArray(pay) ? pay : (pay?.payments || pay?.items || pay?.stages || []);
+  const adjItems = Array.isArray(rec?.adjustments) ? rec.adjustments : [];
+  const evalItems = Array.isArray(rec?.evaluations) ? rec.evaluations : (Array.isArray(rec?.history) ? rec.history : []);
+
   return `<div class="space-y-5 fade-in">
-    <div class="bg-white border border-line rounded-2xl p-5 flex flex-wrap items-center justify-between gap-3">
+    <!-- Thanh điều khiển gọn -->
+    <div class="bg-white border border-line rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-card">
       <div>
-        <h2 class="font-bold text-base text-ink-900">Backend 2 — Tài chính, VietQR & Báo cáo TT133</h2>
-        <p class="text-xs text-ink-600 mt-0.5 font-mono">${BE2_BASE} • ${esc(b.workshopId)} • ${esc(b.month)} • ${esc(b.lotCode)}</p>
+        <h2 class="font-bold text-base text-ink-900">Tài chính & Báo cáo TT133</h2>
+        <p class="text-xs text-ink-500 mt-0.5">Mã xưởng <b class="font-mono text-ink-800">${esc(b.workshopId)}</b> • Kỳ <b class="font-mono text-ink-800">${esc(b.month)}</b></p>
       </div>
-      <div class="flex flex-wrap gap-2">
-        <select onchange="S.be2.lotCode=this.value; S.be2Loaded=false; loadBe2All(); renderAppScreen();" class="px-3 py-2 rounded-xl border border-line text-xs font-mono bg-white">
-          <option value="LOT-FE-01" ${b.lotCode === 'LOT-FE-01' ? 'selected' : ''}>LOT-FE-01 (PP 10t)</option>
-          <option value="LOT-FE-02" ${b.lotCode === 'LOT-FE-02' ? 'selected' : ''}>LOT-FE-02 (PE 5t)</option>
+      <div class="flex flex-wrap items-center gap-2">
+        <select aria-label="Chọn mã lô" onchange="S.be2.lotCode=this.value; S.be2Loaded=false; loadBe2All(); renderAppScreen();" class="px-3 py-2 rounded-xl border border-line text-xs font-mono bg-white">
+          <option value="LOT-FE-01" ${b.lotCode === 'LOT-FE-01' ? 'selected' : ''}>LOT-FE-01 · PP 10t</option>
+          <option value="LOT-FE-02" ${b.lotCode === 'LOT-FE-02' ? 'selected' : ''}>LOT-FE-02 · PE 5t</option>
         </select>
-        <button type="button" onclick="S.be2Loaded=false; loadBe2All(); renderAppScreen();" class="px-3.5 py-2 rounded-xl bg-canvas border border-line hover:bg-brand-50 text-xs font-bold">${S.be2Loading ? 'Đang tải...' : 'Tải lại BE2'}</button>
-        <button type="button" onclick="be2DownloadExcel()" class="px-4 py-2 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold">Xuất Excel TT133 (.xlsx)</button>
+        <button type="button" onclick="S.be2Loaded=false; loadBe2All(); renderAppScreen();" class="px-3.5 py-2 rounded-xl bg-canvas border border-line hover:bg-brand-50 text-xs font-bold">${S.be2Loading ? 'Đang tải...' : 'Làm mới'}</button>
+        <button type="button" onclick="be2DownloadExcel()" class="px-4 py-2 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold">Xuất Excel TT133</button>
       </div>
     </div>
 
-    ${b.error ? `<div class="p-4 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800">${esc(b.error)}</div>` : ''}
-    ${S.be2Loading ? `<div class="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">Đang gọi Backend 2 trên Render (nếu server vừa ngủ, lần đầu có thể mất ~50 giây)...</div>` : ''}
+    ${b.error ? `<div class="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800">${esc(b.error)}</div>` : ''}
+    ${S.be2Loading ? `<div class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">Đang đồng bộ dữ liệu, vui lòng chờ giây lát...</div>` : ''}
 
+    <!-- 4 chỉ số tổng quan -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div class="bg-white border border-line rounded-2xl p-4 shadow-card">
+        <div class="text-[11px] font-medium text-ink-500">Cam kết lô</div>
+        <div class="font-mono text-2xl font-bold text-ink-900 mt-1">${b.commitments.length}</div>
+        <div class="text-[11px] text-ink-400 mt-0.5">Lô đang chọn: ${esc(b.lotCode)}</div>
+      </div>
+      <div class="bg-white border border-line rounded-2xl p-4 shadow-card">
+        <div class="text-[11px] font-medium text-ink-500">Bảng kê thu mua</div>
+        <div class="font-mono text-2xl font-bold text-ink-900 mt-1">${b.statements.length}</div>
+        <div class="text-[11px] ${hasWarn ? 'text-red-700 font-semibold' : 'text-brand-700'} mt-0.5">${hasWarn ? 'Có cảnh báo tiền mặt' : 'Hợp lệ'}</div>
+      </div>
+      <div class="bg-white border border-line rounded-2xl p-4 shadow-card">
+        <div class="text-[11px] font-medium text-ink-500">Thanh toán VietQR</div>
+        <div class="font-mono text-2xl font-bold text-brand-700 mt-1">${payItems.length}</div>
+        <div class="text-[11px] text-ink-400 mt-0.5">Tạm ứng & tất toán</div>
+      </div>
+      <div class="bg-white border border-line rounded-2xl p-4 shadow-card">
+        <div class="text-[11px] font-medium text-ink-500">Tín nhiệm 5 tháng</div>
+        <div class="text-sm font-extrabold ${cp && cp.eligible ? 'text-brand-700' : 'text-ink-900'} mt-2">${cp ? (cp.eligible ? 'Đủ điều kiện' : 'Đang tích lũy') : '—'}</div>
+        <div class="text-[11px] text-ink-400 mt-0.5">${consentOn ? 'Đang chia sẻ' : 'Chưa chia sẻ'}</div>
+      </div>
+    </div>
+
+    <!-- Hàng 1: Tín nhiệm & Báo cáo tháng -->
     <div class="grid md:grid-cols-2 gap-4">
-      <div class="bg-white border border-line rounded-2xl p-5 space-y-3">
+      <div class="bg-white border border-line rounded-2xl p-5 shadow-card space-y-3">
         <div class="flex items-center justify-between gap-2">
-          <h3 class="font-bold text-sm">Hồ sơ tín nhiệm 5 tháng (${esc(b.workshopId)})</h3>
+          <h3 class="font-bold text-sm text-ink-900">Hồ sơ tín nhiệm</h3>
           <button type="button" onclick="be2ToggleConsent()" class="px-3 py-1.5 rounded-full text-xs font-bold transition ${consentOn ? 'bg-brand-700 text-white' : 'bg-canvas border border-line text-ink-700'}">
-            Consent: ${consentOn ? 'ĐANG BẬT' : 'ĐANG TẮT'}
+            ${consentOn ? 'Chia sẻ: Bật' : 'Chia sẻ: Tắt'}
           </button>
         </div>
-        <pre class="text-[11px] font-mono bg-canvas border border-line rounded-xl p-3 overflow-x-auto max-h-56">${be2Json(cp)}</pre>
+        ${cp ? be2KV([
+          ['Mã xưởng', `<span class="font-mono">${esc(cp.workshop_id || b.workshopId)}</span>`],
+          ['Trạng thái', cp.eligible ? '<span class="text-brand-700">Đủ điều kiện vay/tín chấp</span>' : 'Đang tích lũy'],
+          ['Số tháng dữ liệu', cp.months_completed ?? cp.months ?? cp.active_months ?? '5'],
+          ['Tổng sản lượng', cp.total_volume_kg != null ? be2FmtKg(cp.total_volume_kg) : (cp.total_kg != null ? be2FmtKg(cp.total_kg) : '—')],
+          ['Tổng giá trị', cp.total_value_vnd != null ? be2FmtVnd(cp.total_value_vnd) : '—']
+        ]) : '<p class="text-xs text-ink-500">Chưa có dữ liệu hồ sơ tín nhiệm.</p>'}
       </div>
 
-      <div class="bg-white border border-line rounded-2xl p-5 space-y-3">
-        <h3 class="font-bold text-sm">Báo cáo tháng (${esc(b.month)})</h3>
-        <pre class="text-[11px] font-mono bg-canvas border border-line rounded-xl p-3 overflow-x-auto max-h-56">${be2Json(b.monthlyReport)}</pre>
-      </div>
-
-      <div class="bg-white border border-line rounded-2xl p-5 space-y-3">
-        <h3 class="font-bold text-sm">VietQR & Thanh toán (${esc(b.lotCode)})</h3>
-        <pre class="text-[11px] font-mono bg-canvas border border-line rounded-xl p-3 overflow-x-auto max-h-56">${be2Json(b.payments)}</pre>
-      </div>
-
-      <div class="bg-white border border-line rounded-2xl p-5 space-y-3">
-        <h3 class="font-bold text-sm">Đối soát 4 cờ & Điều chỉnh (${esc(b.lotCode)})</h3>
-        <pre class="text-[11px] font-mono bg-canvas border border-line rounded-xl p-3 overflow-x-auto max-h-56">${be2Json(b.reconHistory)}</pre>
+      <div class="bg-white border border-line rounded-2xl p-5 shadow-card space-y-3">
+        <h3 class="font-bold text-sm text-ink-900">Tổng hợp báo cáo tháng</h3>
+        ${mr ? be2KV([
+          ['Kỳ báo cáo', `<span class="font-mono">${esc(mr.month || b.month)}</span>`],
+          ['Tổng dòng thu mua', mr.total_statements ?? mr.statement_count ?? b.statements.length],
+          ['Tổng khối lượng', mr.total_weight_kg != null ? be2FmtKg(mr.total_weight_kg) : (mr.total_kg != null ? be2FmtKg(mr.total_kg) : '—')],
+          ['Tổng chi mua', mr.total_amount_vnd != null ? be2FmtVnd(mr.total_amount_vnd) : (mr.total_amount != null ? be2FmtVnd(mr.total_amount) : '—')],
+          ['Cảnh báo tiền mặt', mr.non_cash_warning_count > 0 ? `<span class="text-red-700">${mr.non_cash_warning_count} dòng</span>` : (hasWarn ? '<span class="text-red-700">Có</span>' : '<span class="text-brand-700">Không</span>')]
+        ]) : '<p class="text-xs text-ink-500">Chưa có dữ liệu báo cáo tháng.</p>'}
       </div>
     </div>
 
-    <div class="bg-white border border-line rounded-2xl p-5 space-y-3">
-      <h3 class="font-bold text-sm">Cam kết lô (${b.commitments.length})</h3>
-      <pre class="text-[11px] font-mono bg-canvas border border-line rounded-xl p-3 overflow-x-auto max-h-56">${be2Json(b.commitments)}</pre>
+    <!-- Hàng 2: Thanh toán VietQR & Đối soát -->
+    <div class="grid md:grid-cols-2 gap-4">
+      <div class="bg-white border border-line rounded-2xl p-5 shadow-card space-y-3">
+        <h3 class="font-bold text-sm text-ink-900">Thanh toán VietQR · <span class="font-mono text-brand-700">${esc(b.lotCode)}</span></h3>
+        ${payItems.length ? `<div class="space-y-2">${payItems.map(p => {
+          const paid = String(p.status || '').toUpperCase() === 'PAID';
+          return `<div class="p-3 rounded-xl bg-canvas border border-line flex items-center justify-between gap-2 text-xs">
+            <div>
+              <div class="font-bold text-ink-900">${p.stage === 'ADV' ? 'Tạm ứng (ADV)' : p.stage === 'FIN' ? 'Tất toán (FIN)' : esc(p.stage || 'Thanh toán')}</div>
+              <div class="font-mono text-brand-700 mt-0.5">${be2FmtVnd(p.amount_vnd ?? p.amount)}</div>
+            </div>
+            <span class="px-2.5 py-1 rounded-full text-[10px] font-bold ${paid ? 'bg-brand-50 text-brand-700' : 'bg-amber-100 text-amber-800'}">${paid ? 'Đã trả' : esc(p.status || 'Chờ trả')}</span>
+          </div>`;
+        }).join('')}</div>` : '<p class="text-xs text-ink-500">Chưa có mã thanh toán cho lô này.</p>'}
+      </div>
+
+      <div class="bg-white border border-line rounded-2xl p-5 shadow-card space-y-3">
+        <h3 class="font-bold text-sm text-ink-900">Đối soát & Điều chỉnh · <span class="font-mono text-brand-700">${esc(b.lotCode)}</span></h3>
+        ${(adjItems.length || evalItems.length) ? `<div class="space-y-2 text-xs">
+          ${adjItems.map(a => `<div class="p-3 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-2">
+            <div><div class="font-bold text-amber-900">Điều chỉnh: ${esc(a.reason || a.adjustment_type || 'Khấu trừ')}</div><div class="text-amber-800">${esc(a.note || '')}</div></div>
+            <span class="font-mono font-bold text-amber-900">${a.delta_amount != null ? be2FmtVnd(a.delta_amount) : (a.delta_kg != null ? be2FmtKg(a.delta_kg) : '—')}</span>
+          </div>`).join('')}
+          ${evalItems.map(e => `<div class="p-3 rounded-xl bg-canvas border border-line flex items-center justify-between gap-2">
+            <span class="font-semibold text-ink-800">${esc(e.status || e.result || 'Đánh giá 4 cờ')}</span>
+            <span class="font-mono text-[11px] text-ink-500">${esc(e.evaluated_at || e.created_at || '')}</span>
+          </div>`).join('')}
+        </div>` : '<p class="text-xs text-ink-500">Chưa có bản ghi đối soát hoặc điều chỉnh.</p>'}
+      </div>
     </div>
 
-    <div class="bg-white border border-line rounded-2xl p-5 space-y-3">
-      <h3 class="font-bold text-sm">Bảng kê thu mua (${b.statements.length} dòng)</h3>
-      <pre class="text-[11px] font-mono bg-canvas border border-line rounded-xl p-3 overflow-x-auto max-h-56">${be2Json(b.statements)}</pre>
+    <!-- Hàng 3: Cam kết lô -->
+    <div class="bg-white border border-line rounded-2xl shadow-card overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-line"><h3 class="font-bold text-sm text-ink-900">Danh sách cam kết lô</h3></div>
+      ${b.commitments.length ? `<div class="overflow-x-auto"><table class="w-full text-left text-xs">
+        <thead class="bg-canvas text-ink-500"><tr><th class="py-2.5 px-4">Mã lô</th><th class="px-3">Vật liệu</th><th class="px-3">Khối lượng</th><th class="px-4">Trạng thái</th></tr></thead>
+        <tbody class="divide-y divide-line">${b.commitments.map(c => `<tr>
+          <td class="py-2.5 px-4 font-mono font-bold">${esc(c.lot_code || c.id)}</td>
+          <td class="px-3">${esc(c.material || c.plastic_type || '—')}</td>
+          <td class="px-3 font-mono">${c.weight_kg != null ? be2FmtKg(c.weight_kg) : (c.committed_kg != null ? be2FmtKg(c.committed_kg) : '—')}</td>
+          <td class="px-4"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-brand-50 text-brand-700">${esc(c.status || '—')}</span></td>
+        </tr>`).join('')}</tbody>
+      </table></div>` : '<div class="p-5 text-xs text-ink-500">Chưa có cam kết lô.</div>'}
     </div>
+
+    <!-- Hàng 4: Bảng kê thu mua -->
+    <div class="bg-white border border-line rounded-2xl shadow-card overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-line flex items-center justify-between gap-2">
+        <h3 class="font-bold text-sm text-ink-900">Bảng kê thu mua</h3>
+        ${hasWarn ? '<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-700">Cần chuyển khoản (tiền mặt ≥ 5tr)</span>' : ''}
+      </div>
+      ${b.statements.length ? `<div class="overflow-x-auto"><table class="w-full text-left text-xs">
+        <thead class="bg-canvas text-ink-500"><tr><th class="py-2.5 px-4">Ngày</th><th class="px-3">Người bán / Vựa</th><th class="px-3">Số tiền</th><th class="px-4">Hình thức</th></tr></thead>
+        <tbody class="divide-y divide-line">${b.statements.map(s => `<tr>
+          <td class="py-2.5 px-4 font-mono">${esc(s.purchase_date || '—')}</td>
+          <td class="px-3 font-semibold">${esc(s.seller_name || s.supplier_name || '—')}</td>
+          <td class="px-3 font-mono">${be2FmtVnd(s.total_amount ?? s.amount_vnd ?? s.amount)}</td>
+          <td class="px-4"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${s.non_cash_warning ? 'bg-red-100 text-red-700' : 'bg-brand-50 text-brand-700'}">${esc(s.payment_method || (s.non_cash_warning ? 'Tiền mặt (Cảnh báo)' : 'Chuyển khoản'))}</span></td>
+        </tr>`).join('')}</tbody>
+      </table></div>` : '<div class="p-5 text-xs text-ink-500">Chưa có dòng bảng kê thu mua.</div>'}
+    </div>
+
+    <details class="bg-white border border-line rounded-2xl p-4 text-xs">
+      <summary class="font-semibold text-ink-500 cursor-pointer">Dữ liệu kỹ thuật gốc (JSON)</summary>
+      <pre class="mt-3 text-[10px] font-mono bg-canvas border border-line rounded-xl p-3 overflow-x-auto max-h-64">${be2Json({ creditProfile: cp, monthlyReport: mr, payments: pay, reconHistory: rec, commitments: b.commitments, statements: b.statements })}</pre>
+    </details>
   </div>`;
 }
 
@@ -4589,7 +4700,7 @@ addEventListener('DOMContentLoaded', () => {
   const mb = document.createElement('button');
   mb.className = 'w-full flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-canvas text-sm font-semibold text-ink-900';
   mb.onclick = () => { toggleMobileMoreSheet(); navigateTo('be2'); };
-  mb.innerHTML = '<i data-lucide="file-spreadsheet" class="w-4 h-4 text-brand-700"></i><span>Tài chính & TT133 (BE2)</span>';
+  mb.innerHTML = '<i data-lucide="file-spreadsheet" class="w-4 h-4 text-brand-700"></i><span>Tài chính & TT133</span>';
   const sheet = document.querySelector('#mobileMoreSheet > div');
   if (sheet && sheet.children[0]) sheet.children[0].after(mb);
   lucide.createIcons();
