@@ -16,6 +16,7 @@ c = TestClient(app)
 def fresh():
     Base.metadata.drop_all(engine); Base.metadata.create_all(engine)
     auth.DEV_MODE = True
+    auth._ip_hits.clear()
 
 
 def age_otps(phone):                     # bỏ qua thời gian chờ 60 giây giữa hai lần xin mã
@@ -98,6 +99,20 @@ def test_gui_lai_qua_nhanh_bi_chan_va_ma_cu_vo_hieu():
 def test_khong_tra_ma_khi_tat_dev_mode():
     auth.DEV_MODE = False
     assert c.post("/auth/send-otp", json={"phone": "0908123463"}).status_code == 503
+    auth.DEV_MODE = True
+    # Lỗi gửi SMS không được lưu mã vào DB hay khóa cooldown 60 giây
+    assert c.post("/auth/send-otp", json={"phone": "0908123463"}).status_code == 200
+
+
+def test_ip_rate_limit():
+    old_cap = auth.IP_HOURLY_CAP
+    auth.IP_HOURLY_CAP = 2
+    try:
+        assert c.post("/auth/send-otp", json={"phone": "0908123470"}).status_code == 200
+        assert c.post("/auth/send-otp", json={"phone": "0908123471"}).status_code == 200
+        assert c.post("/auth/send-otp", json={"phone": "0908123472"}).status_code == 429
+    finally:
+        auth.IP_HOURLY_CAP = old_cap
 
 
 def test_phan_quyen_theo_vai_tro():

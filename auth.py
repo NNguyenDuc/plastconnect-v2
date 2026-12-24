@@ -12,11 +12,16 @@ import os
 import re
 import secrets
 import uuid
+from collections import defaultdict
 from datetime import datetime, timedelta, timezone
+import json
+import time
 from typing import Optional
+import urllib.error
+import urllib.request
 
 import jwt
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy import DateTime, Integer, String, Uuid, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
@@ -26,8 +31,11 @@ from db import Base, get_db
 log = logging.getLogger("auth")
 SECRET = os.environ["JWT_SECRET"]
 DEV_MODE = os.environ.get("OTP_DEV_MODE") == "1"
+SMS_PROVIDER = os.environ.get("SMS_PROVIDER", "").strip().lower()
 OTP_TTL, COOLDOWN, TOKEN_TTL = timedelta(minutes=5), timedelta(seconds=60), timedelta(hours=12)
 MAX_ATTEMPTS, HOURLY_CAP = 5, 5
+IP_HOURLY_CAP = int(os.environ.get("OTP_IP_HOURLY_CAP", "30"))
+_ip_hits: dict[str, list[float]] = defaultdict(list)
 ROLES = {"FACTORY", "WORKSHOP", "DEPOT", "ADMIN"}
 SELF_REGISTER = ROLES - {"ADMIN"}          # quản trị viên không bao giờ tự đăng ký được
 
@@ -113,10 +121,68 @@ def hash_code(phone: str, code: str) -> str:
     return hmac.new(SECRET.encode(), f"otp:{phone}:{code}".encode(), hashlib.sha256).hexdigest()
 
 
+def check_ip_rate_limit(request: Request) -> None:
+    if IP_HOURLY_CAP <= 0:
+        return
+    fwd = request.headers.get("x-forwarded-for", "")
+    ip = fwd.split(",")[0].strip() if fwd else (request.client.host if request.client else "unknown")
+    now_ts = time.time()
+    cutoff = now_ts - 3600
+    hits = [t for t in _ip_hits[ip] if t > cutoff]
+    if len(hits) >= IP_HOURLY_CAP:
+        _ip_hits[ip] = hits
+        raise HTTPException(429, "Quá nhiều yêu cầu OTP từ địa chỉ mạng này, hãy thử lại sau", headers={"Retry-After": "3600"})
+    hits.append(now_ts)
+    _ip_hits[ip] = hits
+
+
 def send_sms(phone: str, message: str) -> None:
-    """Chỗ nối nhà cung cấp SMS. Hiện chỉ ghi log ở chế độ thử."""
+    """Gửi SMS/ZNS qua nhà cung cấp đã cấu hình (eSMS, webhook/ZNS) hoặc ghi log khi DEV_MODE=1."""
     if DEV_MODE:
         log.warning("[DEV] SMS tới %s: %s", phone, message)
+        return
+    if SMS_PROVIDER == "esms":
+        api_key = os.environ.get("ESMS_API_KEY", "")
+        secret_key = os.environ.get("ESMS_SECRET_KEY", "")
+        brandname = os.environ.get("ESMS_BRANDNAME", "")
+        if not (api_key and secret_key):
+            raise NotImplementedError("Thiếu ESMS_API_KEY hoặc ESMS_SECRET_KEY")
+        payload = json.dumps({
+            "ApiKey": api_key,
+            "SecretKey": secret_key,
+            "Phone": phone,
+            "Content": message,
+            "SmsType": "2" if brandname else "8",
+            **({"Brandname": brandname} if brandname else {}),
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            "https://rest.esms.vn/MainService.svc/json/SendMultipleMessage_V4_post_json/",
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            if str(data.get("CodeResult")) != "100":
+                raise RuntimeError(f"eSMS error: {data.get('ErrorMessage') or data}")
+        return
+    if SMS_PROVIDER == "webhook":
+        url = os.environ.get("SMS_WEBHOOK_URL", "")
+        if not url:
+            raise NotImplementedError("Thiếu SMS_WEBHOOK_URL")
+        headers = {"Content-Type": "application/json"}
+        token = os.environ.get("SMS_WEBHOOK_TOKEN", "")
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        req = urllib.request.Request(
+            url,
+            data=json.dumps({"phone": phone, "message": message}).encode("utf-8"),
+            headers=headers,
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            if resp.status >= 400:
+                raise RuntimeError(f"Webhook SMS HTTP {resp.status}")
         return
     raise NotImplementedError("Chưa cấu hình nhà cung cấp SMS")
 
@@ -152,7 +218,8 @@ router = APIRouter()
 
 
 @router.post("/auth/send-otp")
-def send_otp(body: SendOtpIn, db: Session = Depends(get_db)):
+def send_otp(body: SendOtpIn, request: Request, db: Session = Depends(get_db)):
+    check_ip_rate_limit(request)
     phone, now = normalize_phone(body.phone), utcnow()
     recent = db.scalars(select(OtpCode).where(OtpCode.phone == phone, OtpCode.created_at > now - timedelta(hours=1))
                         .order_by(OtpCode.created_at.desc())).all()
@@ -164,12 +231,21 @@ def send_otp(body: SendOtpIn, db: Session = Depends(get_db)):
         old.consumed_at = now                                  # mã cũ mất hiệu lực khi có mã mới
     code = f"{secrets.randbelow(10 ** 6):06d}"
     db.add(OtpCode(phone=phone, code_hash=hash_code(phone, code), expires_at=now + OTP_TTL))
-    db.commit()
+    msg = f"Ma OTP PlastConnect: {code}. Hieu luc 5 phut. Khong chia se ma nay."
+    webotp_domain = os.environ.get("OTP_WEBOTP_DOMAIN", "").strip()
+    if webotp_domain:
+        msg += f"\n@{webotp_domain} #{code}"
     try:
-        send_sms(phone, f"Ma OTP PlastConnect: {code}. Hieu luc 5 phut. Khong chia se ma nay.")
+        send_sms(phone, msg)
     except NotImplementedError:
+        db.rollback()
         raise HTTPException(503, "Hệ thống chưa cấu hình gửi SMS")
-    out = {"ok": True, "expires_in": int(OTP_TTL.total_seconds())}
+    except (RuntimeError, urllib.error.URLError, TimeoutError) as exc:
+        db.rollback()
+        log.error("Lỗi gửi SMS tới %s: %s", phone, exc)
+        raise HTTPException(502, "Không gửi được SMS qua nhà cung cấp, vui lòng thử lại")
+    db.commit()
+    out = {"ok": True, "expires_in": int(OTP_TTL.total_seconds()), "server_time": now.isoformat()}
     if DEV_MODE:
         out["demo_otp"] = code
     return out
