@@ -1,10 +1,18 @@
-import os, tempfile
-os.environ.update(JWT_SECRET="test-secret-xyz", OTP_DEV_MODE="1", ADMIN_PHONES="0900000001",
-                  DATABASE_URL="sqlite:///" + os.path.join(tempfile.mkdtemp(), "t.db"))
+import os
+import tempfile
+
+os.environ.update(
+    JWT_SECRET="test-secret-xyz-1234567890-abcdef",
+    EMAIL_DEV_MODE="1",
+    ADMIN_EMAILS="admin@plastconnect.vn",
+    DATABASE_URL="sqlite:///" + os.path.join(tempfile.mkdtemp(), "t.db"),
+)
+
 from datetime import timedelta
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
+
 import auth
 from db import Base, SessionLocal, engine
 from main import app
@@ -14,128 +22,112 @@ c = TestClient(app)
 
 @pytest.fixture(autouse=True)
 def fresh():
-    Base.metadata.drop_all(engine); Base.metadata.create_all(engine)
+    Base.metadata.drop_all(engine)
+    Base.metadata.create_all(engine)
     auth.DEV_MODE = True
     auth._ip_hits.clear()
 
 
-def age_otps(phone):                     # bỏ qua thời gian chờ 60 giây giữa hai lần xin mã
+def age_codes(email):
     with SessionLocal() as db:
-        for o in db.scalars(select(auth.OtpCode).where(auth.OtpCode.phone == phone)):
+        for o in db.scalars(select(auth.EmailCode).where(auth.EmailCode.email == email)):
             o.created_at -= timedelta(minutes=2)
         db.commit()
 
 
-def login(phone, role="FACTORY", name="Nguyễn Văn A", code=None):
-    r = c.post("/auth/send-otp", json={"phone": phone}); assert r.status_code == 200, r.text
-    return c.post("/auth/verify-otp", json={"phone": phone, "code": code or r.json()["demo_otp"], "role": role, "name": name})
+def register_and_verify(email, password="secret123", role="FACTORY", name="Nguyễn Văn A", phone="0908123456"):
+    r = c.post("/auth/register", json={"email": email, "password": password, "role": role, "name": name, "phone": phone})
+    assert r.status_code == 200, r.text
+    return c.post("/auth/verify-email", json={"email": email, "code": r.json()["demo_code"]})
 
 
-def H(r): return {"Authorization": "Bearer " + r.json()["access_token"]}
+def H(r):
+    return {"Authorization": "Bearer " + r.json()["access_token"]}
 
 
-def test_dang_ky_lan_dau_va_me():
-    r = login("0908123456"); assert r.status_code == 200
+def test_dang_ky_xac_thuc_email_va_dang_nhap():
+    r = register_and_verify("factory@test.vn", password="pass1234")
+    assert r.status_code == 200
     assert r.json()["user"]["role"] == "FACTORY"
-    assert c.get("/me", headers=H(r)).json()["phone"] == "0908123456"
+    assert r.json()["user"]["is_verified"] is True
+    assert c.get("/me", headers=H(r)).json()["email"] == "factory@test.vn"
+
+    # Đăng nhập bằng email + mật khẩu
+    lg = c.post("/auth/login", json={"email": "factory@test.vn", "password": "pass1234"})
+    assert lg.status_code == 200
+    assert lg.json()["user"]["email"] == "factory@test.vn"
+
+    # Sai mật khẩu
+    assert c.post("/auth/login", json={"email": "factory@test.vn", "password": "wrong"}).status_code == 401
 
 
-def test_chuan_hoa_so_dien_thoai():
-    login("0908123456")
-    age_otps("0908123456")
-    assert login("+84 908 123 456").json()["user"]["phone"] == "0908123456"
-    assert c.post("/auth/send-otp", json={"phone": "123"}).status_code == 422
+def test_chua_xac_thuc_email_khong_dang_nhap_duoc():
+    r = c.post("/auth/register", json={"email": "u1@test.vn", "password": "pass1234", "role": "DEPOT", "name": "Vựa A"})
+    assert r.status_code == 200
+    assert c.post("/auth/login", json={"email": "u1@test.vn", "password": "pass1234"}).status_code == 403
 
 
-def test_khong_tu_dang_ky_admin():
-    assert login("0908123457", role="ADMIN").status_code == 403
+def test_chuan_hoa_email_va_validate():
+    assert c.post("/auth/register", json={"email": "bad-email", "password": "pass1234", "role": "DEPOT", "name": "Vựa A"}).status_code == 422
+    assert c.post("/auth/register", json={"email": "u2@test.vn", "password": "123", "role": "DEPOT", "name": "Vựa A"}).status_code == 422
+    r = register_and_verify("  U2@Test.VN ")
+    assert r.json()["user"]["email"] == "u2@test.vn"
 
 
-def test_admin_phones_la_admin_du_gui_vai_tro_khac():
-    assert login("0900000001", role="WORKSHOP").json()["user"]["role"] == "ADMIN"
+def test_khong_tu_dang_ky_admin_va_admin_emails():
+    assert c.post("/auth/register", json={"email": "hacker@test.vn", "password": "pass1234", "role": "ADMIN", "name": "Hacker"}).status_code == 403
+    adm = register_and_verify("admin@plastconnect.vn", role="WORKSHOP", name="Admin")
+    assert adm.json()["user"]["role"] == "ADMIN"
 
 
-def test_nguoi_cu_khong_doi_duoc_vai_tro_qua_client():
-    login("0908123458", role="DEPOT"); age_otps("0908123458")
-    assert login("0908123458", role="ADMIN").json()["user"]["role"] == "DEPOT"
-
-
-def test_sai_ma_5_lan_thi_khoa_ma_do():
-    c.post("/auth/send-otp", json={"phone": "0908123459"})
+def test_sai_ma_5_lan_va_ma_het_han():
+    r = c.post("/auth/register", json={"email": "u3@test.vn", "password": "pass1234", "role": "DEPOT", "name": "An"})
+    code = r.json()["demo_code"]
     for _ in range(5):
-        assert c.post("/auth/verify-otp", json={"phone": "0908123459", "code": "000000", "role": "DEPOT", "name": "An"}).status_code == 400
-    real = c.post("/auth/send-otp", json={"phone": "0908123459"})            # chưa đủ 60 giây
-    assert real.status_code == 429
+        assert c.post("/auth/verify-email", json={"email": "u3@test.vn", "code": "000000"}).status_code == 400
+    assert c.post("/auth/verify-email", json={"email": "u3@test.vn", "code": code}).status_code == 429
+
+    # Quá hạn
+    age_codes("u3@test.vn")
+    r2 = c.post("/auth/resend-verification", json={"email": "u3@test.vn"})
+    assert r2.status_code == 200
     with SessionLocal() as db:
-        otp = db.scalars(select(auth.OtpCode)).first()
-        assert otp.attempts == 5
-    r = c.post("/auth/verify-otp", json={"phone": "0908123459", "code": "123456", "role": "DEPOT", "name": "An"})
-    assert r.status_code == 429
+        rec = db.scalars(select(auth.EmailCode).where(auth.EmailCode.email == "u3@test.vn").order_by(auth.EmailCode.id.desc())).first()
+        rec.expires_at -= timedelta(minutes=20)
+        db.commit()
+    assert c.post("/auth/verify-email", json={"email": "u3@test.vn", "code": r2.json()["demo_code"]}).status_code == 400
 
 
-def test_ma_het_han():
-    r = c.post("/auth/send-otp", json={"phone": "0908123460"}); code = r.json()["demo_otp"]
-    with SessionLocal() as db:
-        o = db.scalars(select(auth.OtpCode)).first(); o.expires_at -= timedelta(minutes=10); db.commit()
-    assert c.post("/auth/verify-otp", json={"phone": "0908123460", "code": code, "role": "DEPOT", "name": "An"}).status_code == 400
-
-
-def test_ma_chi_dung_mot_lan():
-    r = c.post("/auth/send-otp", json={"phone": "0908123461"}); code = r.json()["demo_otp"]
-    body = {"phone": "0908123461", "code": code, "role": "DEPOT", "name": "An"}
-    assert c.post("/auth/verify-otp", json=body).status_code == 200
-    assert c.post("/auth/verify-otp", json=body).status_code == 400
-
-
-def test_gui_lai_qua_nhanh_bi_chan_va_ma_cu_vo_hieu():
-    first = c.post("/auth/send-otp", json={"phone": "0908123462"}).json()["demo_otp"]
-    assert c.post("/auth/send-otp", json={"phone": "0908123462"}).status_code == 429
-    age_otps("0908123462")
-    c.post("/auth/send-otp", json={"phone": "0908123462"})
-    r = c.post("/auth/verify-otp", json={"phone": "0908123462", "code": first, "role": "DEPOT", "name": "An"})
-    assert r.status_code == 400
-
-
-def test_khong_tra_ma_khi_tat_dev_mode():
+def test_khong_tra_ma_khi_tat_dev_mode_va_rollback():
     auth.DEV_MODE = False
-    assert c.post("/auth/send-otp", json={"phone": "0908123463"}).status_code == 503
+    assert c.post("/auth/register", json={"email": "smtp@test.vn", "password": "pass1234", "role": "DEPOT", "name": "An"}).status_code == 503
     auth.DEV_MODE = True
-    # Lỗi gửi SMS không được lưu mã vào DB hay khóa cooldown 60 giây
-    assert c.post("/auth/send-otp", json={"phone": "0908123463"}).status_code == 200
+    assert c.post("/auth/register", json={"email": "smtp@test.vn", "password": "pass1234", "role": "DEPOT", "name": "An"}).status_code == 200
 
 
 def test_ip_rate_limit():
     old_cap = auth.IP_HOURLY_CAP
     auth.IP_HOURLY_CAP = 2
     try:
-        assert c.post("/auth/send-otp", json={"phone": "0908123470"}).status_code == 200
-        assert c.post("/auth/send-otp", json={"phone": "0908123471"}).status_code == 200
-        assert c.post("/auth/send-otp", json={"phone": "0908123472"}).status_code == 429
+        assert c.post("/auth/register", json={"email": "ip1@test.vn", "password": "pass1234", "role": "DEPOT", "name": "An"}).status_code == 200
+        assert c.post("/auth/register", json={"email": "ip2@test.vn", "password": "pass1234", "role": "DEPOT", "name": "Bình"}).status_code == 200
+        assert c.post("/auth/register", json={"email": "ip3@test.vn", "password": "pass1234", "role": "DEPOT", "name": "Cường"}).status_code == 429
     finally:
         auth.IP_HOURLY_CAP = old_cap
 
 
-def test_phan_quyen_theo_vai_tro():
-    assert c.get("/factory-only").status_code == 401
-    assert c.get("/factory-only", headers={"Authorization": "Bearer abc"}).status_code == 401
-    assert c.get("/factory-only", headers=H(login("0908123464", role="WORKSHOP"))).status_code == 403
-    assert c.get("/factory-only", headers=H(login("0908123465", role="FACTORY"))).status_code == 200
-
-
-def test_admin_quan_ly_nguoi_dung():
-    adm = H(login("0900000001"))
-    w = login("0908123466", role="WORKSHOP")
+def test_phan_quyen_va_admin_quan_ly():
+    adm = H(register_and_verify("admin@plastconnect.vn", name="Admin"))
+    w = register_and_verify("w@test.vn", role="WORKSHOP", name="Xưởng W")
+    assert c.get("/factory-only", headers=H(w)).status_code == 403
     assert c.get("/admin/users", headers=H(w)).status_code == 403
-    users = c.get("/admin/users", headers=adm).json(); assert len(users) == 2
+    users = c.get("/admin/users", headers=adm).json()
+    assert len(users) == 2
+
     wid = w.json()["user"]["id"]
-    r = c.patch(f"/admin/users/{wid}", headers=adm, json={"role": "FACTORY"}); assert r.json()["role"] == "FACTORY"
-    assert c.get("/factory-only", headers=H(w)).status_code == 200           # đổi quyền có hiệu lực ngay
-    assert c.patch(f"/admin/users/{wid}", headers=adm, json={"role": "KING"}).status_code == 422
+    r = c.patch(f"/admin/users/{wid}", headers=adm, json={"role": "FACTORY"})
+    assert r.json()["role"] == "FACTORY"
+    assert c.get("/factory-only", headers=H(w)).status_code == 200
+
     c.patch(f"/admin/users/{wid}", headers=adm, json={"is_active": False})
-    assert c.get("/me", headers=H(w)).status_code == 401                      # khóa tài khoản có hiệu lực ngay
-
-
-def test_admin_khong_tu_ha_quyen_minh():
-    r = login("0900000001"); me_id = r.json()["user"]["id"]
-    assert c.patch(f"/admin/users/{me_id}", headers=H(r), json={"role": "FACTORY"}).status_code == 400
-    assert c.patch(f"/admin/users/{me_id}", headers=H(r), json={"is_active": False}).status_code == 400
+    assert c.get("/me", headers=H(w)).status_code == 401

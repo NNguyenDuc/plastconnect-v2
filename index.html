@@ -1510,41 +1510,79 @@
       }, 1000);
     }
 
+    function applyLoggedInSession(data, fallbackMsg) {
+      state.backendOnline = true;
+      updateBackendBadges();
+      localStorage.setItem('pc_access_token', data.access_token);
+      if (data.user) {
+        state.user.displayName = data.user.name || state.authForm.name || data.user.email;
+        state.user.role = data.user.role || state.authForm.role;
+        state.user.primaryPhone = data.user.phone || state.authForm.phone || '';
+        state.user.email = data.user.email || state.authForm.email || '';
+        state.user.plan = data.user.plan_type || 'FREE';
+        if (state.user.primaryPhone && !state.user.phones.includes(state.user.primaryPhone)) {
+          state.user.phones.unshift(state.user.primaryPhone);
+        }
+      }
+      clearInterval(state.otpTimer);
+      stopWebOtpListener();
+      switchTopView('app');
+      syncAppChrome();
+      navigateTo('home');
+      showToast(fallbackMsg || 'Đăng nhập thành công!');
+    }
+
     async function goAuthStep(step) {
       if (step === 3) {
         const nameEl = document.getElementById('regName');
         const phoneEl = document.getElementById('regPhone');
         const emailEl = document.getElementById('regEmail');
+        const passEl = document.getElementById('regPassword');
         const taxEl = document.getElementById('regTax');
-        if (nameEl && nameEl.value.trim()) state.authForm.name = nameEl.value.trim();
-        if (phoneEl && phoneEl.value.trim()) state.authForm.phone = phoneEl.value.trim();
-        if (emailEl && emailEl.value.trim()) state.authForm.email = emailEl.value.trim();
+        if (nameEl) state.authForm.name = nameEl.value.trim();
+        if (phoneEl) state.authForm.phone = phoneEl.value.trim();
+        if (emailEl) state.authForm.email = emailEl.value.trim();
+        if (passEl) state.authForm.password = passEl.value;
         if (taxEl) state.authForm.taxId = taxEl.value.trim();
+
+        if (!state.authForm.email || !state.authForm.email.includes('@')) {
+          showToast('Vui lòng nhập địa chỉ email hợp lệ', 'error');
+          return;
+        }
+        if (!state.authForm.password || state.authForm.password.length < 6) {
+          showToast('Mật khẩu phải có ít nhất 6 ký tự', 'error');
+          return;
+        }
 
         state.authForm.otpDigits = ['', '', '', '', '', ''];
         try {
-          const res = await apiFetch('/auth/send-otp', {
+          const res = await apiFetch('/auth/register', {
             method: 'POST',
-            body: JSON.stringify({ phone: state.authForm.phone })
+            body: JSON.stringify({
+              email: state.authForm.email,
+              password: state.authForm.password,
+              name: state.authForm.name,
+              role: state.authForm.role,
+              phone: state.authForm.phone || null
+            })
           });
           if (res.ok) {
             state.backendOnline = true; updateBackendBadges();
-            state.authForm.generatedOtp = (res.data && res.data.demo_otp) ? String(res.data.demo_otp) : '';
-            showToast(state.authForm.generatedOtp ? 'Đã gửi OTP từ Backend FastAPI' : 'Đã gửi mã OTP qua SMS');
+            state.authForm.generatedOtp = (res.data && res.data.demo_code) ? String(res.data.demo_code) : '';
+            showToast(state.authForm.generatedOtp ? 'Đã tạo mã xác thực (chế độ thử)' : 'Đã gửi mã xác thực 6 số về email của bạn');
           } else if (res.status === 404 || res.status === 405) {
-            throw new Error('Backend chưa có đường OTP');
+            throw new Error('Backend chưa sẵn sàng');
           } else {
-            showToast((res.data && typeof res.data.detail === 'string') ? res.data.detail : 'Không gửi được OTP (HTTP ' + res.status + ')', 'error');
+            showToast((res.data && typeof res.data.detail === 'string') ? res.data.detail : 'Không thể đăng ký (HTTP ' + res.status + ')', 'error');
             return;
           }
         } catch (e) {
           state.backendOnline = false;
           updateBackendBadges();
           state.authForm.generatedOtp = String(Math.floor(100000 + Math.random() * 900000));
-          showToast('Chưa bật Backend (127.0.0.1:8000) — đang dùng OTP chế độ Demo', 'error');
+          showToast('Chưa bật Backend — đang dùng mã xác thực chế độ Demo', 'error');
         }
         startOtpTimer();
-        startWebOtpListener();
       } else {
         clearInterval(state.otpTimer);
         stopWebOtpListener();
@@ -1553,35 +1591,67 @@
       renderAuthCard();
     }
 
-    async function startQuickLoginOtp() {
-      const contactEl = document.getElementById('loginContact');
-      if (contactEl && contactEl.value.trim()) state.authForm.phone = contactEl.value.trim();
+    async function resendEmailCode() {
       state.authForm.otpDigits = ['', '', '', '', '', ''];
       try {
-        const res = await apiFetch('/auth/send-otp', {
+        const res = await apiFetch('/auth/resend-verification', {
           method: 'POST',
-          body: JSON.stringify({ phone: state.authForm.phone })
+          body: JSON.stringify({ email: state.authForm.email })
         });
         if (res.ok) {
-            state.backendOnline = true; updateBackendBadges();
-            state.authForm.generatedOtp = (res.data && res.data.demo_otp) ? String(res.data.demo_otp) : '';
-            showToast(state.authForm.generatedOtp ? 'Đã gửi OTP từ Backend FastAPI' : 'Đã gửi mã OTP qua SMS');
-          } else if (res.status === 404 || res.status === 405) {
-            throw new Error('Backend chưa có đường OTP');
-          } else {
-            showToast((res.data && typeof res.data.detail === 'string') ? res.data.detail : 'Không gửi được OTP (HTTP ' + res.status + ')', 'error');
-            return;
-          }
+          state.backendOnline = true; updateBackendBadges();
+          state.authForm.generatedOtp = (res.data && res.data.demo_code) ? String(res.data.demo_code) : '';
+          showToast(state.authForm.generatedOtp ? 'Đã tạo lại mã xác thực (chế độ thử)' : 'Đã gửi lại mã xác thực tới email');
+          startOtpTimer();
+          renderAuthCard();
+        } else {
+          showToast((res.data && typeof res.data.detail === 'string') ? res.data.detail : 'Không gửi lại được mã', 'error');
+        }
+      } catch (e) {
+        state.authForm.generatedOtp = String(Math.floor(100000 + Math.random() * 900000));
+        showToast('Chế độ Demo: đã tạo lại mã mẫu');
+        startOtpTimer();
+        renderAuthCard();
+      }
+    }
+
+    async function loginWithPassword() {
+      const emailEl = document.getElementById('loginEmail');
+      const passEl = document.getElementById('loginPassword');
+      if (emailEl) state.authForm.email = emailEl.value.trim();
+      const password = passEl ? passEl.value : '';
+      if (!state.authForm.email || !password) {
+        showToast('Vui lòng nhập đầy đủ Email và Mật khẩu', 'error');
+        return;
+      }
+      try {
+        const res = await apiFetch('/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({ email: state.authForm.email, password })
+        });
+        if (res.ok && res.data && res.data.access_token) {
+          applyLoggedInSession(res.data, 'Đăng nhập thành công!');
+          return;
+        }
+        if (res.status === 403 && res.data && typeof res.data.detail === 'string' && res.data.detail.includes('chưa được xác thực')) {
+          showToast('Email chưa xác thực — đang mở bước nhập mã xác thực...', 'error');
+          state.authStep = 3;
+          await resendEmailCode();
+          return;
+        }
+        if (res.status === 404 || res.status === 405) {
+          throw new Error('Backend chưa sẵn sàng');
+        }
+        showToast((res.data && typeof res.data.detail === 'string') ? res.data.detail : 'Email hoặc mật khẩu không đúng', 'error');
+        return;
       } catch (e) {
         state.backendOnline = false;
         updateBackendBadges();
-        state.authForm.generatedOtp = String(Math.floor(100000 + Math.random() * 900000));
-        showToast('Chưa bật Backend (127.0.0.1:8000) — đang dùng OTP chế độ Demo', 'error');
+        switchTopView('app');
+        syncAppChrome();
+        navigateTo('home');
+        showToast(`Đăng nhập chế độ Demo! Chào mừng ${state.authForm.email}`);
       }
-      state.authStep = 3;
-      startOtpTimer();
-      startWebOtpListener();
-      renderAuthCard();
     }
 
     let _webOtpAbort = null;
@@ -1650,48 +1720,30 @@
     async function completeAuthLogin() {
       const entered = state.authForm.otpDigits.join('');
       if (entered.length < 6) {
-        showToast('Vui lòng nhập đủ 6 chữ số OTP', 'error');
+        showToast('Vui lòng nhập đủ 6 chữ số xác thực', 'error');
         return;
       }
 
-      // Thử xác thực thật với FastAPI trước
+      // Xác thực email với FastAPI
       try {
-        const res = await apiFetch('/auth/verify-otp', {
+        const res = await apiFetch('/auth/verify-email', {
           method: 'POST',
           body: JSON.stringify({
-            phone: state.authForm.phone,
-            code: entered,
-            role: state.authForm.role,
-            name: state.authForm.name
+            email: state.authForm.email,
+            code: entered
           })
         });
 
         if (res.ok && res.data && res.data.access_token) {
-          state.backendOnline = true;
-          updateBackendBadges();
-          localStorage.setItem('pc_access_token', res.data.access_token);
-          if (res.data.user) {
-            state.user.displayName = res.data.user.name || state.authForm.name || res.data.user.phone;
-            state.user.role = res.data.user.role || state.authForm.role;
-            state.user.primaryPhone = res.data.user.phone || state.authForm.phone;
-            state.user.plan = res.data.user.plan_type || 'FREE';
-            if (state.user.primaryPhone && !state.user.phones.includes(state.user.primaryPhone)) {
-              state.user.phones.unshift(state.user.primaryPhone);
-            }
-          }
-          clearInterval(state.otpTimer);
-          switchTopView('app');
-          syncAppChrome();
-          navigateTo('home');
-          showToast('Đăng nhập thành công qua FastAPI JWT!');
+          applyLoggedInSession(res.data, 'Xác thực email & Đăng nhập thành công!');
           return;
         }
 
-        // Lỗi nghiệp vụ từ FastAPI (400/401/422) -> báo lỗi và chặn vào app
+        // Lỗi nghiệp vụ từ FastAPI (400/401/422/429) -> báo lỗi và chặn vào app
         if (res.status >= 400 && res.status !== 404 && res.status !== 405) {
           const msg = (res.data && res.data.detail)
             ? (typeof res.data.detail === 'string' ? res.data.detail : JSON.stringify(res.data.detail))
-            : 'Mã OTP không đúng hoặc đã hết hạn';
+            : 'Mã xác thực không đúng hoặc đã hết hạn';
           showToast(msg, 'error');
           return;
         }
@@ -1740,9 +1792,9 @@
         bodyHTML = `
           <div class="space-y-5 fade-in">
             <div class="text-center">
-              <h2 class="text-xl font-extrabold text-ink-900">Xác thực mã OTP</h2>
-              <p class="text-xs text-ink-600 mt-1.5">Nhập 6 chữ số đã gửi tới <strong class="text-ink-900">${state.authForm.phone}</strong></p>
-              <p class="text-[11px] text-ink-400 mt-1">Hiệu lực còn lại: <span id="otpTimerEl" class="font-mono font-bold text-brand-700">05:00</span></p>
+              <h2 class="text-xl font-extrabold text-ink-900">Xác thực Email</h2>
+              <p class="text-xs text-ink-600 mt-1.5">Nhập 6 chữ số đã gửi tới <strong class="text-ink-900">${esc(state.authForm.email)}</strong></p>
+              <p class="text-[11px] text-ink-400 mt-1">Hiệu lực còn lại: <span id="otpTimerEl" class="font-mono font-bold text-brand-700">15:00</span></p>
             </div>
 
             <div class="flex items-center justify-center gap-2">
@@ -1755,18 +1807,18 @@
             </div>
 
             <button onclick="completeAuthLogin()" class="w-full py-3 rounded-xl bg-brand-700 hover:bg-brand-800 text-white font-bold text-sm transition">
-              Xác nhận & Vào hệ thống
+              Xác nhận Email & Vào hệ thống
             </button>
 
             <div class="text-center">
-              <button type="button" onclick="${isReg ? 'goAuthStep(3)' : 'startQuickLoginOtp()'}" class="text-xs font-semibold text-brand-700 hover:underline">
-                Gửi lại mã OTP
+              <button type="button" onclick="resendEmailCode()" class="text-xs font-semibold text-brand-700 hover:underline">
+                Gửi lại mã về Email
               </button>
             </div>
 
             ${state.authForm.generatedOtp ? `<div class="p-4 rounded-2xl bg-canvas border border-line space-y-2.5">
               <div class="flex items-center justify-between text-[11px]">
-                <span class="font-bold text-ink-900 flex items-center gap-1.5"><i data-lucide="mail" class="w-3.5 h-3.5 text-brand-700"></i> Hộp thư SMS / Email mô phỏng</span>
+                <span class="font-bold text-ink-900 flex items-center gap-1.5"><i data-lucide="mail" class="w-3.5 h-3.5 text-brand-700"></i> Hộp thư Email mô phỏng (Chế độ thử)</span>
                 <span class="text-brand-600 font-semibold">Vừa xong</span>
               </div>
               <div class="flex items-center justify-between bg-white px-3.5 py-2.5 rounded-xl border border-line">
@@ -1777,7 +1829,7 @@
                 <i data-lucide="wand-2" class="w-3.5 h-3.5"></i>
                 <span>Tự động điền mã & Vào hệ thống</span>
               </button>
-            </div>` : `<div class="p-4 rounded-2xl bg-canvas border border-line text-xs text-ink-600">Mã OTP gồm 6 số đã được gửi qua SMS tới <b class="text-ink-900">${esc(state.authForm.phone)}</b>. Mã có hiệu lực 5 phút.</div>`}
+            </div>` : `<div class="p-4 rounded-2xl bg-canvas border border-line text-xs text-ink-600">Mã xác thực gồm 6 số đã được gửi tới hộp thư <b class="text-ink-900">${esc(state.authForm.email)}</b>. Nếu chưa thấy, hãy kiểm tra thêm mục Spam/Quảng cáo.</div>`}
 
             <button onclick="goAuthStep(${isReg ? 2 : 1})" class="w-full text-center text-xs font-semibold text-ink-400 hover:text-ink-900">← Quay lại</button>
           </div>
@@ -1787,14 +1839,18 @@
           <div class="space-y-4 fade-in">
             <div>
               <h2 class="text-xl font-extrabold text-ink-900">Đăng nhập tài khoản</h2>
-              <p class="text-xs text-ink-600 mt-1">Đăng nhập nhanh bằng Số điện thoại hoặc Email đã xác thực.</p>
+              <p class="text-xs text-ink-600 mt-1">Đăng nhập bằng Email và Mật khẩu đã đăng ký.</p>
             </div>
             <div>
-              <label class="block text-xs font-semibold text-ink-600 mb-1.5">Số điện thoại hoặc Email</label>
-              <input id="loginContact" type="text" value="${state.authForm.phone}" class="w-full px-3.5 py-3 rounded-xl border border-line text-sm focus:outline-none focus:border-brand-700" placeholder="0908123456" />
+              <label class="block text-xs font-semibold text-ink-600 mb-1.5">Email</label>
+              <input id="loginEmail" type="email" value="${esc(state.authForm.email || '')}" class="w-full px-3.5 py-3 rounded-xl border border-line text-sm focus:outline-none focus:border-brand-700" placeholder="ten@congty.com" />
             </div>
-            <button onclick="startQuickLoginOtp()" class="w-full py-3 rounded-xl bg-brand-700 hover:bg-brand-800 text-white font-bold text-sm transition">
-              Nhận mã OTP đăng nhập
+            <div>
+              <label class="block text-xs font-semibold text-ink-600 mb-1.5">Mật khẩu</label>
+              <input id="loginPassword" type="password" onkeydown="if(event.key==='Enter')loginWithPassword()" class="w-full px-3.5 py-3 rounded-xl border border-line text-sm focus:outline-none focus:border-brand-700" placeholder="••••••" />
+            </div>
+            <button onclick="loginWithPassword()" class="w-full py-3 rounded-xl bg-brand-700 hover:bg-brand-800 text-white font-bold text-sm transition">
+              Đăng nhập
             </button>
           </div>
         `;
@@ -1840,28 +1896,32 @@
             </div>
             <div>
               <label class="block text-xs font-semibold text-ink-600 mb-1">Tên đơn vị / Họ tên</label>
-              <input id="regName" type="text" value="${state.authForm.name}" class="w-full px-3.5 py-2.5 rounded-xl border border-line text-sm focus:outline-none focus:border-brand-700" />
+              <input id="regName" type="text" value="${esc(state.authForm.name)}" class="w-full px-3.5 py-2.5 rounded-xl border border-line text-sm focus:outline-none focus:border-brand-700" />
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label class="block text-xs font-semibold text-ink-600 mb-1">Số điện thoại</label>
-                <input id="regPhone" type="text" value="${state.authForm.phone}" class="w-full px-3.5 py-2.5 rounded-xl border border-line text-sm font-mono focus:outline-none focus:border-brand-700" />
+                <label class="block text-xs font-semibold text-ink-600 mb-1">Email (để xác thực & đăng nhập)</label>
+                <input id="regEmail" type="email" value="${esc(state.authForm.email)}" class="w-full px-3.5 py-2.5 rounded-xl border border-line text-sm focus:outline-none focus:border-brand-700" placeholder="ten@congty.com" />
               </div>
               <div>
-                <label class="block text-xs font-semibold text-ink-600 mb-1">Email</label>
-                <input id="regEmail" type="email" value="${state.authForm.email}" class="w-full px-3.5 py-2.5 rounded-xl border border-line text-sm focus:outline-none focus:border-brand-700" />
+                <label class="block text-xs font-semibold text-ink-600 mb-1">Số điện thoại (không bắt buộc)</label>
+                <input id="regPhone" type="text" value="${esc(state.authForm.phone)}" class="w-full px-3.5 py-2.5 rounded-xl border border-line text-sm font-mono focus:outline-none focus:border-brand-700" placeholder="0908xxxxxx" />
               </div>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-ink-600 mb-1">Mật khẩu (tối thiểu 6 ký tự)</label>
+              <input id="regPassword" type="password" value="${esc(state.authForm.password || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-line text-sm focus:outline-none focus:border-brand-700" placeholder="••••••" />
             </div>
             <div>
               <label class="block text-xs font-semibold text-ink-600 mb-1">Mã số thuế (Không bắt buộc)</label>
               <div class="flex gap-2">
-                <input id="regTax" type="text" value="${state.authForm.taxId}" class="flex-1 px-3.5 py-2.5 rounded-xl border border-line text-sm font-mono focus:outline-none focus:border-brand-700" />
+                <input id="regTax" type="text" value="${esc(state.authForm.taxId)}" class="flex-1 px-3.5 py-2.5 rounded-xl border border-line text-sm font-mono focus:outline-none focus:border-brand-700" />
                 <button type="button" onclick="quickFillTaxAuth()" class="px-3 py-2 rounded-xl bg-brand-50 text-brand-700 text-xs font-bold hover:bg-brand-100 shrink-0">Tra MST</button>
               </div>
             </div>
             <div class="grid grid-cols-3 gap-2.5 pt-2">
               <button onclick="goAuthStep(1)" class="py-3 rounded-xl border border-line text-xs font-bold text-ink-600">Quay lại</button>
-              <button onclick="goAuthStep(3)" class="col-span-2 py-3 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-sm font-bold">Gửi mã OTP</button>
+              <button onclick="goAuthStep(3)" class="col-span-2 py-3 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-sm font-bold">Đăng ký & Gửi mã Email</button>
             </div>
           </div>
         `;
