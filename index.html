@@ -1128,13 +1128,14 @@
       authStep: 1, // 1 | 2 | 3
       authForm: {
         role: 'WORKSHOP',
-        name: 'Xưởng Gom Nhựa Minh Tâm',
-        phone: '0908123456',
-        email: 'minhtam.plastic@gmail.com',
-        taxId: '3603829104',
-        generatedOtp: '840416',
+        name: '',
+        phone: '',
+        email: '',
+        password: '',
+        taxId: '',
+        generatedOtp: '',
         otpDigits: ['', '', '', '', '', ''],
-        countdown: 300
+        countdown: 900
       },
       otpTimer: null,
 
@@ -1515,15 +1516,26 @@
       updateBackendBadges();
       localStorage.setItem('pc_access_token', data.access_token);
       if (data.user) {
-        state.user.displayName = data.user.name || state.authForm.name || data.user.email;
-        state.user.role = data.user.role || state.authForm.role;
-        state.user.primaryPhone = data.user.phone || state.authForm.phone || '';
-        state.user.email = data.user.email || state.authForm.email || '';
-        state.user.plan = data.user.plan_type || 'FREE';
-        if (state.user.primaryPhone && !state.user.phones.includes(state.user.primaryPhone)) {
-          state.user.phones.unshift(state.user.primaryPhone);
-        }
+        const p = data.user.phone || state.authForm.phone || '';
+        state.user = {
+          displayName: data.user.name || state.authForm.name || data.user.email,
+          role: data.user.role || state.authForm.role,
+          taxId: state.authForm.taxId || '',
+          province: '',
+          address: '',
+          primaryPhone: p,
+          phones: p ? [p] : [],
+          email: data.user.email || state.authForm.email || '',
+          inviteCode: '',
+          plan: data.user.plan_type || 'FREE'
+        };
       }
+      state.batches = [];
+      state.listings = [];
+      state.notifications = [];
+      state.collectedTons = 0;
+      state.factoryTargetTons = 0;
+      state.splitTonnage = 0;
       clearInterval(state.otpTimer);
       stopWebOtpListener();
       switchTopView('app');
@@ -2011,7 +2023,7 @@
 
     // ==================== SCREEN 1: HOME DASHBOARD ====================
     function renderHome() {
-      const pct = Math.min(100, Math.round((state.collectedTons / state.factoryTargetTons) * 100));
+      const pct = state.factoryTargetTons > 0 ? Math.min(100, Math.round((state.collectedTons / state.factoryTargetTons) * 100)) : 0;
       const pendingCount = state.batches.filter(b => b.status === 'pending').length;
 
       return `
@@ -2019,8 +2031,8 @@
           <!-- Welcome Row -->
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <h1 class="text-xl sm:text-2xl font-extrabold text-ink-900">Xin chào, ${state.user.displayName}</h1>
-              <p class="text-xs sm:text-sm text-ink-600 mt-0.5">Theo dõi tiến độ kỳ gom #ORD-100 và dòng tiền xoay vòng trực tiếp.</p>
+              <h1 class="text-xl sm:text-2xl font-extrabold text-ink-900">Xin chào, ${esc(state.user.displayName)}</h1>
+              <p class="text-xs sm:text-sm text-ink-600 mt-0.5">${state.factoryTargetTons > 0 ? 'Theo dõi tiến độ kỳ gom #ORD-100 và dòng tiền xoay vòng trực tiếp.' : 'Tài khoản mới đã sẵn sàng. Quét GPS để tìm vựa gần bạn hoặc tạo kỳ gom mới.'}</p>
             </div>
             <button onclick="openGeoModal()" class="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-brand-700 hover:bg-brand-800 text-white font-semibold text-sm shadow-xs transition">
               <i data-lucide="radar" class="w-4 h-4"></i>
@@ -3428,16 +3440,38 @@ async function initGMap() {
 }
 function renderMap() {
   const key = localStorage.getItem(GM_KEY);
+  const c = gmCenter();
+  const gpsLive = !!(state.geo && state.geo.live);
+  const gpsLabel = gpsLive
+    ? `GPS thật: ${c.lat.toFixed(5)}, ${c.lng.toFixed(5)} (±${state.geo.accuracy} m)`
+    : `Vị trí mặc định: ${c.lat.toFixed(4)}, ${c.lng.toFixed(4)}`;
+  const gpsBar = `<div class="bg-white border border-line rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-2.5">
+    <div class="flex items-center gap-2 text-xs text-ink-700">
+      <span class="w-2.5 h-2.5 rounded-full ${gpsLive ? 'bg-brand-600' : 'bg-amber-500'}"></span>
+      <span class="font-mono font-semibold">${gpsLabel}</span>
+    </div>
+    <div class="flex items-center gap-2">
+      <button type="button" onclick="requestRealGps(false)" class="px-3.5 py-2 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold flex items-center gap-1.5">
+        <i data-lucide="crosshair" class="w-3.5 h-3.5"></i>
+        <span>Định vị GPS của tôi</span>
+      </button>
+      <a href="https://www.google.com/maps/search/?api=1&query=${c.lat},${c.lng}" target="_blank" rel="noopener" class="px-3.5 py-2 rounded-xl border border-line hover:bg-canvas text-xs font-bold text-ink-700">Mở Google Maps ↗</a>
+    </div>
+  </div>`;
+
   let html = renderMapSvg(), banner;
   if (key) {
     html = html.replace(/<!-- Cartographic SVG Radar Map -->[\s\S]*?(?=\s*<!-- Scrollable Yard Cards List -->)/,
       '<div class="lg:col-span-7 rounded-2xl border border-line overflow-hidden relative bg-canvas" style="height: 440px;"><div id="gmap" class="w-full h-full"></div></div>');
-    banner = '<div class="flex items-center justify-between text-xs text-ink-600 px-1"><span>Đang dùng Google Maps. Vị trí các vựa là dữ liệu mẫu.</span><button onclick="clearGKey()" class="font-bold text-brand-700 hover:underline">Tắt Google Maps</button></div>';
+    banner = '<div class="flex items-center justify-between text-xs text-ink-600 px-1"><span>Đang dùng Google Maps JS API (có ghim & vòng bán kính).</span><button onclick="clearGKey()" class="font-bold text-brand-700 hover:underline">Tắt khóa API</button></div>';
     setTimeout(initGMap, 0);
   } else {
-    banner = '<div class="bg-white border border-line rounded-2xl p-4 flex flex-col sm:flex-row gap-3 sm:items-center justify-between"><div class="text-sm"><b>Dùng Google Maps</b><p class="text-xs text-ink-600 mt-0.5">Dán khóa API Maps JavaScript của bạn. Khóa chỉ lưu trong trình duyệt này.</p></div><div class="flex gap-2"><input id="gmKey" aria-label="Khóa Google Maps API" placeholder="AIza..." class="px-3.5 py-2.5 rounded-xl border border-line text-sm font-mono w-full sm:w-64" /><button onclick="saveGKey()" class="px-4 rounded-xl bg-brand-700 text-white text-xs font-bold shrink-0">Bật</button></div></div>';
+    const embedSrc = `https://maps.google.com/maps?q=${c.lat},${c.lng}&z=14&output=embed`;
+    html = html.replace(/<!-- Cartographic SVG Radar Map -->[\s\S]*?(?=\s*<!-- Scrollable Yard Cards List -->)/,
+      `<div class="lg:col-span-7 rounded-2xl border border-line overflow-hidden relative bg-canvas" style="height: 440px;"><iframe title="Google Maps" src="${embedSrc}" class="w-full h-full border-0" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe></div>`);
+    banner = '<details class="bg-white border border-line rounded-2xl p-3.5 text-xs"><summary class="font-bold text-ink-700 cursor-pointer">Tùy chọn nâng cao: Dán khóa Google Maps JavaScript API để hiện ghim các vựa trên bản đồ</summary><div class="flex flex-col sm:flex-row gap-2 mt-3"><input id="gmKey" aria-label="Khóa Google Maps API" placeholder="AIza..." class="px-3.5 py-2.5 rounded-xl border border-line text-sm font-mono flex-1" /><button onclick="saveGKey()" class="px-4 py-2.5 rounded-xl bg-brand-700 text-white text-xs font-bold shrink-0">Bật API</button></div></details>';
   }
-  return '<div class="space-y-5">' + banner + html + '</div>';
+  return '<div class="space-y-4">' + gpsBar + html + banner + '</div>';
 }
 </script>
 <script>

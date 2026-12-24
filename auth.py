@@ -34,7 +34,12 @@ from db import Base, get_db
 
 log = logging.getLogger("auth")
 SECRET = os.environ["JWT_SECRET"]
-DEV_MODE = (os.environ.get("EMAIL_DEV_MODE") or os.environ.get("OTP_DEV_MODE")) == "1"
+_has_smtp = bool(os.environ.get("SMTP_USER", "").strip() and os.environ.get("SMTP_PASS", "").strip())
+_dev_flag = os.environ.get("EMAIL_DEV_MODE")
+if _dev_flag is None:
+    DEV_MODE = (not _has_smtp) and (os.environ.get("OTP_DEV_MODE") == "1")
+else:
+    DEV_MODE = _dev_flag == "1"
 CODE_TTL, COOLDOWN, TOKEN_TTL = timedelta(minutes=15), timedelta(seconds=60), timedelta(hours=12)
 MAX_ATTEMPTS, HOURLY_CAP = 5, 8
 IP_HOURLY_CAP = int(os.environ.get("AUTH_IP_HOURLY_CAP", "30"))
