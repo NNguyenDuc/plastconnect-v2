@@ -228,10 +228,6 @@
               <span data-i18n="heroCtaLogin">Đăng nhập vào hệ thống</span>
               <i data-lucide="arrow-right" class="w-4 h-4"></i>
             </button>
-            <button onclick="enterDemoApp()" class="px-6 py-3.5 rounded-xl bg-white hover:bg-brand-50 text-ink-900 border border-line font-semibold text-sm shadow-card transition flex items-center justify-center gap-2">
-              <i data-lucide="play-circle" class="w-4 h-4 text-brand-700"></i>
-              <span data-i18n="heroCtaDemo">Xem bản demo ngay</span>
-            </button>
           </div>
 
           <div class="text-xs text-ink-400 flex items-center gap-2 pt-1">
@@ -557,9 +553,6 @@
             <button onclick="openAuthView('register')" class="px-6 py-3.5 rounded-xl bg-white hover:bg-brand-50 text-brand-800 font-bold text-sm transition text-center">
               Bắt đầu sử dụng PLASTCONNECT
             </button>
-            <button onclick="enterDemoApp()" class="px-6 py-3.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white font-semibold text-sm transition text-center">
-              Trải nghiệm bảng điều hành Demo
-            </button>
           </div>
         </div>
       </div>
@@ -623,10 +616,7 @@
         <div class="flex items-center gap-2.5">
           <button onclick="openApiConfigModal()" class="api-status-badge inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-line bg-white hover:bg-canvas text-[11px] font-bold text-ink-600 transition" title="Kiểm tra hoặc đổi địa chỉ FastAPI">
             <span class="api-status-dot w-2 h-2 rounded-full bg-amber-500"></span>
-            <span class="api-status-text">Demo Offline</span>
-          </button>
-          <button onclick="enterDemoApp()" class="text-xs font-bold text-brand-700 hover:underline">
-            Vào nhanh bản Demo →
+            <span class="api-status-text">Offline</span>
           </button>
         </div>
       </div>
@@ -3313,7 +3303,7 @@ function weighNext() { S.weigh.step = Math.min(3, S.weigh.step + 1); renderAppSc
 function weighReset() { S.weigh.step = 0; renderAppScreen(); }
 function setW(k, v) { S.weigh[k] = parseFloat(v); const r = document.getElementById('weighResult'); if (r) r.innerHTML = weighResult(); }
 function weighResult() {
-  const w = S.weigh, y = S.yards.find(x => x.id === S.selectedYardId) || S.yards[0];
+  const w = S.weigh, y = S.yards.find(x => x.id === S.selectedYardId) || S.yards[0] || { name: 'Lô kiểm tra hiện tại', redFlags: 0 };
   const delta = Math.abs(w.factoryKg - w.depotKg) / w.depotKg * 100, ok = delta <= 0.5;
   const over = Math.max(0, w.moist - w.std), cutKg = Math.round(w.depotKg * over / (100 - w.std)), cutVnd = Math.round(cutKg * w.price / 1000);
   const draw = Math.ceil(w.bags * 0.1), full = y.redFlags > 0;
@@ -3725,8 +3715,8 @@ function qcDraw() {
 function qcSeal() { S.qc.seal = 'QR-' + (S.batches[0] ? S.batches[0].id : 'BATCH') + '-S1'; renderAppScreen(); showToast('Đã niêm phong túi mẫu 500g'); }
 
 function weighResult() {
-  const w = S.weigh, y = S.yards.find(x => x.id === S.selectedYardId) || S.yards[0];
-  const delta = Math.abs(w.factoryKg - w.depotKg) / w.depotKg * 100, ok = delta <= 0.5, full = y.redFlags > 0;
+  const w = S.weigh, y = S.yards.find(x => x.id === S.selectedYardId) || S.yards[0] || { name: 'Lô kiểm tra hiện tại', redFlags: 0 };
+  const delta = Math.abs(w.factoryKg - w.depotKg) / w.depotKg * 100, ok = delta <= 0.5, full = (y.redFlags || 0) > 0;
   const pill = (g, t) => `<span class="px-2 py-0.5 rounded text-[11px] font-bold ${g ? 'bg-brand-50 text-brand-700' : 'bg-red-100 text-red-700'}">${t}</span>`;
   return `<div class="grid md:grid-cols-2 gap-5">
     <div class="bg-white border border-line p-5 space-y-3 rounded-2xl">
@@ -3737,7 +3727,7 @@ function weighResult() {
       <p class="text-xs text-ink-600">Chênh lệch <b class="font-mono">${delta.toFixed(2)}%</b> (${Math.abs(w.factoryKg - w.depotKg)} kg). ${ok ? 'Nằm trong biên độ cho phép.' : 'Cần lập phiếu điều chỉnh liên kết mã lô gốc.'}</p>
     </div>
     <div class="bg-white border border-line p-5 space-y-3 rounded-2xl">
-      <h3 class="font-bold">Mức kiểm tra cho ${y.name}</h3>
+      <h3 class="font-bold">Mức kiểm tra cho ${esc(y.name)}</h3>
       <p class="text-xs text-ink-600">${full ? 'Vựa có cờ đỏ: kiểm 100% tại thực địa.' : 'Vựa 0 cờ đỏ: kiểm đột xuất 20–30% lô hàng, còn lại kiểm từ xa.'}</p>
       <div class="text-xs flex justify-between"><span>Số bao trong lô</span><b class="font-mono">${w.bags}</b></div>
       <input type="range" min="100" max="1000" step="50" value="${w.bags}" oninput="setW('bags', this.value)" class="w-full" aria-label="Số bao" />
@@ -3779,14 +3769,15 @@ function qcPanel() {
 function renderWeigh() {
   const st = S.weigh.step;
   return `<div class="space-y-5 fade-in">
+    ${qcPanel()}
     <div class="bg-white border border-line rounded-2xl p-5">
-      <div class="flex items-center justify-between gap-3 flex-wrap"><h2 class="font-bold">Quay video cân liền mạch</h2>
+      <div class="flex items-center justify-between gap-3 flex-wrap"><h2 class="font-bold">Quay video cân liền mạch (3 nhịp)</h2>
         <div class="flex gap-2"><button onclick="weighReset()" class="px-3 py-2 rounded-xl border border-line text-xs font-bold">Làm lại</button>
         <button onclick="weighNext()" ${st >= 3 ? 'disabled' : ''} class="px-4 py-2 rounded-xl bg-brand-700 text-white text-xs font-bold disabled:opacity-40">${st >= 3 ? 'Đã khóa video' : 'Xác nhận nhịp ' + (st + 1)}</button></div></div>
       <div class="grid sm:grid-cols-3 gap-3 mt-4">${BEATS.map((b, i) => `<div class="p-4 border ${i < st ? 'border-brand-700 bg-brand-50' : i === st ? 'border-signal-500 bg-signal-400/15' : 'border-line bg-canvas'} rounded-xl"><div class="text-xs font-bold">Nhịp ${i + 1}${i < st ? ' · xong' : ''}</div><div class="font-display font-bold mt-1">${b[0]}</div><p class="text-xs text-ink-600 mt-1">${b[1]}</p></div>`).join('')}</div>
       <p class="text-xs text-ink-600 mt-3">${st >= 3 ? 'Video đã đóng dấu GPS và giờ máy chủ. Số cân nhận trực tiếp từ đầu cân điện tử, trường nhập tay bị khóa.' : 'Ứng dụng chặn chọn video từ thư viện máy và chỉ nhận video quay một lần.'}</p>
     </div>
-    <div id="weighResult">${weighResult()}</div>${qcPanel()}</div>`;
+    <div id="weighResult">${weighResult()}</div></div>`;
 }
 </script>
 <script>
