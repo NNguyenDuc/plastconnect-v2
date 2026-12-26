@@ -1447,6 +1447,8 @@
       state.splitTonnage = 0;
       state.adjustments = [];
       state.campaigns = [];
+      state.factories = [];
+      state.campaignsSource = 'empty';
       state.campaignsLoaded = false;
       state.adminUsers = [];
       state.adminOrgs = [];
@@ -1454,6 +1456,10 @@
       state.geo = null;
       state.qcRecords = [];
       state.qcRecordsLoaded = false;
+      state.creditMonth = 0;
+      state.shareConsent = false;
+      state.apiTestResult = null;
+      state.weigh = { step: 0, depotKg: 0, factoryKg: 0, bags: 0, moist: 0, std: 2, price: 0 };
       if (state.qc) {
         clearInterval(state.qc.recTimer);
         state.qc = {
@@ -1462,6 +1468,16 @@
           s1T: '', aW: '', aS: '', aRatio: 52, bagNos: null, seal: null, res: {}, recOn: false, recSec: 0,
           recDone: false, swatch: null, photoUrl: '', videoUrl: '', note: '', batchCode: ''
         };
+      }
+      if (state.be2) {
+        state.be2.commitments = [];
+        state.be2.payments = null;
+        state.be2.reconHistory = null;
+        state.be2.statements = [];
+        state.be2.monthlyReport = null;
+        state.be2.creditProfile = null;
+        state.be2.error = '';
+        state.be2Loaded = false;
       }
     }
 
@@ -3216,8 +3232,8 @@
                 <i data-lucide="shield-check" class="w-6 h-6"></i>
               </div>
               <div>
-                <div class="text-sm font-extrabold text-ink-900">Hồ sơ Xưởng A — Đã xác thực VNeID Mức 2</div>
-                <div class="text-xs text-ink-600">CCCD gắn chip + GPKD + 0 Cờ đỏ • Hạn mức giao dịch đầy đủ</div>
+                <div class="text-sm font-extrabold text-ink-900">Hồ sơ ${esc(state.user.displayName || state.user.email || 'của bạn')} — ${state.user.isVerified ? 'Đã xác thực Email' : 'Chưa xác thực'}</div>
+                <div class="text-xs text-ink-600">${state.user.taxId ? 'MST: ' + esc(state.user.taxId) : 'Chưa cập nhật MST'} • ${state.batches.length} lô hàng</div>
               </div>
             </div>
             <span class="font-mono text-[11px] font-bold px-3 py-1.5 rounded-lg bg-canvas border border-line text-ink-600 self-start sm:self-center">PostgreSQL RLS • Append-Only</span>
@@ -3357,8 +3373,8 @@
   </script>
 <script>
 const S = state;
-S.weigh = { step: 0, depotKg: 25000, factoryKg: 24920, bags: 500, moist: 3.4, std: 2, price: 14500000 };
-S.creditMonth = 3; S.shareConsent = false; S.adjustments = [];
+S.weigh = { step: 0, depotKg: 0, factoryKg: 0, bags: 0, moist: 0, std: 2, price: 0 };
+S.creditMonth = 0; S.shareConsent = false; S.adjustments = [];
 
 const TITLES = { home:'Tổng quan vận hành', map:'Bản đồ vựa vệ tinh', detail:'Chi tiết vựa & Tách đơn', batches:'Lô hàng & Thanh toán VietQR', listings:'Tin đăng của tôi', profile:'Hồ sơ đơn vị & MST', ledger:'Sổ đối soát 4 cờ & KYC', weigh:'Camera quay/chụp GPS & KCS', plans:'Thuê bao & hồ sơ tín nhiệm', campaigns:'Kỳ gom', be2:'Tài chính & Báo cáo TT133', admin:'Quản trị người dùng' };
 function navigateTo(screen) {
@@ -3395,7 +3411,7 @@ function weighReset() { S.weigh.step = 0; renderAppScreen(); }
 function setW(k, v) { S.weigh[k] = parseFloat(v); const r = document.getElementById('weighResult'); if (r) r.innerHTML = weighResult(); }
 function weighResult() {
   const w = S.weigh, y = S.yards.find(x => x.id === S.selectedYardId) || S.yards[0] || { name: 'Lô kiểm tra hiện tại', redFlags: 0 };
-  const delta = Math.abs(w.factoryKg - w.depotKg) / w.depotKg * 100, ok = delta <= 0.5;
+  const delta = w.depotKg > 0 ? Math.abs(w.factoryKg - w.depotKg) / w.depotKg * 100 : 0, ok = delta <= 0.5;
   const over = Math.max(0, w.moist - w.std), cutKg = Math.round(w.depotKg * over / (100 - w.std)), cutVnd = Math.round(cutKg * w.price / 1000);
   const draw = Math.ceil(w.bags * 0.1), full = y.redFlags > 0;
   const pill = (g, t) => `<span class="px-2 py-0.5 rounded text-[11px] font-bold ${g ? 'bg-brand-50 text-brand-700' : 'bg-red-100 text-red-700'}">${t}</span>`;
@@ -3490,12 +3506,6 @@ addEventListener('DOMContentLoaded', () => {
     mb.innerHTML = `<i data-lucide="${ic}" class="w-4 h-4 text-brand-700"></i><span>${t}</span>`;
     document.querySelector('#mobileMoreSheet > div').children[0].after(mb);
   });
-  S.notifications.push(
-    { id:'N5', type:'sample', title:'Bốc thăm 10% bao cho lô #BATCH-HDPE-02', desc:'Hệ thống chọn ngẫu nhiên 50 trên 500 bao để kiểm tra màu sắc, kích thước, độ chìm và niêm phong túi mẫu 500g.', time:'4 giờ trước', read:false },
-    { id:'N6', type:'deadline', title:'Cron mốc 50%: kỳ #ORD-100 còn thiếu sản lượng', desc:'Đã gọi xưởng dự phòng trong danh sách để bù hàng cho đợt 2.', time:'5 giờ trước', read:false },
-    { id:'N7', type:'payment', title:'Tiền vào 90% tạm ứng — #BATCH-HDPE-01', desc:'Xe xuất bãi, SePay báo biến động số dư. Phần bảo chứng 10% chờ kết quả KCS.', time:'Hôm qua', read:true },
-    { id:'N8', type:'ledger', title:'Chốt đối soát 4 cờ — #BATCH-HDPE-01', desc:'Khối lượng, dòng tiền, chứng từ và chất lượng đã khớp. Lô được khóa trên sổ cái.', time:'Hôm qua', read:true }
-  );
   lucide.createIcons();
 });
 </script>
@@ -3517,8 +3527,8 @@ const CAMPAIGN_API = {
   fromRow: r => ({ id: r.id, name: r.name, material: r.order && r.order.plastic_type, qty: r.order && +r.order.required_quantity,
     price: r.order && +r.order.unit_price, deadline: r.order ? (r.order.delivery_deadline || '').slice(0, 10) : '', status: r.status, opened: !!r.opened_at })
 };
-S.campaigns = [{ id: 'demo-1', name: 'Kỳ gom mẫu ORD-100', material: 'HDPE/PP', qty: 100, price: 14500000, deadline: '2026-11-22', status: 'OPEN', opened: true }];
-S.factories = []; S.cycleStatus = 'OPEN'; S.campaignsLoaded = false; S.campaignsSource = 'demo';
+S.campaigns = [];
+S.factories = []; S.cycleStatus = 'OPEN'; S.campaignsLoaded = false; S.campaignsSource = 'empty';
 
 const isoPlus = d => { const t = new Date(); t.setDate(t.getDate() + d); return t.toISOString().slice(0, 10); };
 function apiErrorText(res) {
@@ -3533,7 +3543,7 @@ async function loadCampaigns() {
     if (r.ok && Array.isArray(r.data)) { S.campaigns = r.data.map(CAMPAIGN_API.fromRow); S.campaignsSource = 'api'; } else S.campaignsSource = 'http-' + r.status; };
   const fac = async () => { const r = await apiFetch(CAMPAIGN_API.factories, { method: 'GET' });
     if (r.ok && Array.isArray(r.data)) S.factories = r.data.map(o => ({ id: o.id, name: o.name })); };
-  try { await Promise.all([cyc(), fac()]); } catch (e) { S.campaignsSource = 'demo'; S.factories = [{ id: 'demo', name: 'Nhà máy mẫu (demo)' }]; }
+  try { await Promise.all([cyc(), fac()]); } catch (e) { S.campaignsSource = 'empty'; S.factories = []; }
   if (S.screen === 'campaigns') renderAppScreen();
 }
 function factoryOptions(sel) { return S.factories.map(o => `<option value="${o.id}" ${o.id === sel ? 'selected' : ''}>${esc(o.name)}</option>`).join(''); }
@@ -3807,7 +3817,7 @@ function qcSeal() { S.qc.seal = 'QR-' + (S.batches[0] ? S.batches[0].id : 'BATCH
 
 function weighResult() {
   const w = S.weigh, y = S.yards.find(x => x.id === S.selectedYardId) || S.yards[0] || { name: 'Lô kiểm tra hiện tại', redFlags: 0 };
-  const delta = Math.abs(w.factoryKg - w.depotKg) / w.depotKg * 100, ok = delta <= 0.5, full = (y.redFlags || 0) > 0;
+  const delta = w.depotKg > 0 ? Math.abs(w.factoryKg - w.depotKg) / w.depotKg * 100 : 0, ok = delta <= 0.5, full = (y.redFlags || 0) > 0;
   const pill = (g, t) => `<span class="px-2 py-0.5 rounded text-[11px] font-bold ${g ? 'bg-brand-50 text-brand-700' : 'bg-red-100 text-red-700'}">${t}</span>`;
   return `<div class="grid md:grid-cols-2 gap-5">
     <div class="bg-white border border-line p-5 space-y-3 rounded-2xl">
