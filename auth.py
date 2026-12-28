@@ -291,9 +291,28 @@ def check_ip_rate_limit(request: Request) -> None:
 
 
 def send_verification_email(to_email: str, name: str, code: str) -> None:
-    """Gửi mã xác thực 6 số tới email qua SMTP (Gmail/SMTP bất kỳ) hoặc ghi log khi DEV_MODE=1."""
+    """Gửi mã xác thực 6 số tới email qua EMAIL_WEBHOOK_URL (HTTPS), SMTP hoặc ghi log khi DEV_MODE=1."""
     if DEV_MODE:
         log.warning("[DEV] Email xác thực tới %s (%s): %s", to_email, name, code)
+        return
+    webhook_url = os.environ.get("EMAIL_WEBHOOK_URL", "").strip()
+    if webhook_url:
+        import urllib.request
+        payload = json.dumps({
+            "to": to_email,
+            "name": name,
+            "code": code,
+            "subject": f"Mã xác minh đăng ký PlastConnect: {code}",
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            webhook_url,
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            if resp.status >= 400:
+                raise RuntimeError(f"Webhook email error HTTP {resp.status}")
         return
     host = os.environ.get("SMTP_HOST", "smtp.gmail.com").strip()
     port = int(os.environ.get("SMTP_PORT", "587"))
@@ -301,7 +320,7 @@ def send_verification_email(to_email: str, name: str, code: str) -> None:
     password = os.environ.get("SMTP_PASS", "").strip()
     sender = os.environ.get("SMTP_FROM", user).strip() or user
     if not (user and password):
-        raise NotImplementedError("Chưa cấu hình SMTP_USER / SMTP_PASS để gửi email")
+        raise NotImplementedError("Chưa cấu hình EMAIL_WEBHOOK_URL hoặc SMTP_USER / SMTP_PASS để gửi email")
 
     msg = EmailMessage()
     msg["Subject"] = f"[PlastConnect] Mã xác thực tài khoản: {code}"
