@@ -9,7 +9,9 @@ from sqlalchemy.orm import DeclarativeBase, sessionmaker
 DEFAULT_DB_PATH = Path(__file__).resolve().parent / "plastconnect.db"
 DATABASE_URL = os.environ.get("DATABASE_URL", f"sqlite:///{DEFAULT_DB_PATH}")
 if DATABASE_URL.startswith("postgres://"):          # một số dịch vụ cấp địa chỉ dạng cũ này
-    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
+    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql+psycopg://", 1)
+elif DATABASE_URL.startswith("postgresql://"):
+    DATABASE_URL = DATABASE_URL.replace("postgresql://", "postgresql+psycopg://", 1)
 
 engine = create_engine(
     DATABASE_URL, pool_pre_ping=True,
