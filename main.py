@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, select
 
 import auth
+import finance
 from db import Base, DATABASE_URL, SessionLocal, engine, ensure_schema_compatible
 
 ensure_schema_compatible()
@@ -26,6 +27,7 @@ app.add_middleware(
     allow_methods=["*"], allow_headers=["*"],
 )
 app.include_router(auth.router)
+app.include_router(finance.router)
 
 WEB_DIR = Path(__file__).parent / "web"
 

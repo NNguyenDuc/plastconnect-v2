@@ -1,7 +1,7 @@
 // Service worker: ưu tiên mạng, chỉ lưu bộ nhớ đệm các file giao diện tĩnh, KHÔNG bao giờ cache API.
-const CACHE = 'plastconnect-v3';
+const CACHE = 'plastconnect-v4';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
-const API_PREFIXES = ['/auth/', '/me', '/qc/', '/listings', '/batches', '/yards', '/admin/', '/health'];
+const API_PREFIXES = ['/api/', '/auth/', '/me', '/qc/', '/listings', '/batches', '/yards', '/admin/', '/health'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

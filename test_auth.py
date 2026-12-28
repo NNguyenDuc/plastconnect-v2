@@ -285,3 +285,85 @@ def test_listings_va_batches_co_lap_tai_khoan():
     assert paid.status_code == 200
     assert paid.json()["status"] == "paid"
 
+
+def test_finance_tt133_vietqr_doi_soat_va_excel():
+    import io
+    import zipfile
+
+    u1 = register_and_verify("fin1@test.vn", role="WORKSHOP", name="Xưởng Tài Chính")
+    u2 = register_and_verify("fin2@test.vn", role="WORKSHOP", name="Xưởng Sạch")
+
+    # Tài khoản mới sạch hoàn toàn
+    assert c.get("/api/v1/trust-reports/commitments", headers=H(u1)).json() == []
+    assert c.get("/api/v1/trust-reports/commitments", headers=H(u2)).json() == []
+
+    # 1. Tạo cam kết lô
+    cm = c.post(
+        "/api/v1/trust-reports/commitments",
+        headers=H(u1),
+        json={"lot_code": "LOT-PP-01", "material": "PP", "weight_kg": 10000, "unit_price_vnd": 14000},
+    )
+    assert cm.status_code == 200, cm.text
+    assert cm.json()["total_amount_vnd"] == 140_000_000
+
+    # 2. Điều chỉnh & Tính tách tiền 90% / 10%
+    adj = c.post(
+        "/api/v1/finance/reconciliation/adjustments",
+        headers=H(u1),
+        json={"lot_code": "LOT-PP-01", "reason": "Trừ ẩm", "delta_kg": 100, "delta_amount": 1_400_000},
+    )
+    assert adj.status_code == 200
+    calc = c.post(
+        "/api/v1/finance/settlement/calculate",
+        headers=H(u1),
+        json={"lot_code": "LOT-PP-01", "total_amount_vnd": 140_000_000, "advance_percent": 90},
+    )
+    assert calc.status_code == 200
+    assert calc.json()["net_amount_vnd"] == 138_600_000
+    assert calc.json()["advance_amount_vnd"] == 124_740_000
+
+    # 3. Tạo VietQR & xác nhận đã trả
+    qr = c.post(
+        "/api/v1/finance/payments/vietqr",
+        headers=H(u1),
+        json={"lot_code": "LOT-PP-01", "stage": "ADV", "amount_vnd": 124_740_000},
+    )
+    assert qr.status_code == 200
+    assert "img.vietqr.io" in qr.json()["qr_url"]
+    pid = qr.json()["id"]
+    assert c.patch(f"/api/v1/finance/payments/{pid}/mark-paid", headers=H(u1)).json()["status"] == "PAID"
+
+    # 4. Bảng kê thu mua (tiền mặt cộng dồn >= 5tr bật non_cash_warning)
+    s1 = c.post(
+        "/api/v1/trust-reports/purchase-statements",
+        headers=H(u1),
+        json={"workshop_id": "WS-01", "month": "2026-12", "purchase_date": "2026-12-15", "seller_name": "Ông A", "weight_kg": 200, "total_amount": 3_000_000, "payment_method": "CASH"},
+    )
+    assert s1.status_code == 200 and s1.json()["non_cash_warning"] is False
+    s2 = c.post(
+        "/api/v1/trust-reports/purchase-statements",
+        headers=H(u1),
+        json={"workshop_id": "WS-01", "month": "2026-12", "purchase_date": "2026-12-15", "seller_name": "Ông A", "weight_kg": 200, "total_amount": 2_500_000, "payment_method": "CASH"},
+    )
+    assert s2.status_code == 200 and s2.json()["non_cash_warning"] is True
+
+    # 5. Đối soát 4 cờ & Báo cáo tháng
+    ev = c.post("/api/v1/finance/reconciliation/evaluate", headers=H(u1), json={"lot_code": "LOT-PP-01", "workshop_id": "WS-01"})
+    assert ev.status_code == 200 and len(ev.json()["flags"]) == 4
+    mr = c.get("/api/v1/trust-reports/reports/monthly?workshop_id=WS-01&month=2026-12", headers=H(u1)).json()
+    assert mr["total_statements"] == 2 and mr["non_cash_warning_count"] == 1
+
+    # 6. Xuất Excel .xlsx hợp lệ
+    xls = c.get("/api/v1/trust-reports/exports/tt133-excel?workshop_id=WS-01&month=2026-12", headers=H(u1))
+    assert xls.status_code == 200
+    assert "spreadsheetml" in xls.headers["content-type"]
+    with zipfile.ZipFile(io.BytesIO(xls.content)) as zf:
+        assert "xl/worksheets/sheet1.xml" in zf.namelist()
+
+    # 7. Hồ sơ tín nhiệm & Consent + cô lập user 2
+    cp = c.patch("/api/v1/trust-reports/credit-profile/WS-01/consent", headers=H(u1), json={"consent_granted": True})
+    assert cp.status_code == 200 and cp.json()["consent_granted"] is True
+    assert c.get("/api/v1/trust-reports/commitments", headers=H(u2)).json() == []
+    assert c.get("/api/v1/trust-reports/purchase-statements?workshop_id=WS-01&month=2026-12", headers=H(u2)).json() == []
+
+
