@@ -973,8 +973,8 @@
     async function pingBackend(notify = false) {
       let why = '';
       try {
-        let res = await apiFetch('/', { method: 'GET' });
-        if (!res.ok) { const r2 = await apiFetch('/ping', { method: 'GET' }); if (r2.ok) res = r2; }
+        let res = await apiFetch('/health', { method: 'GET' });
+        if (!res.ok) { const r2 = await apiFetch('/', { method: 'GET' }); if (r2.ok) res = r2; }
         state.backendOnline = res.ok;
         if (!res.ok) why = 'Backend trả lỗi HTTP ' + res.status + '. Kiểm tra địa chỉ có đúng gốc, không kèm /docs.';
       } catch (e) {
@@ -1988,101 +1988,44 @@
         `;
       }
 
+      const gpsLive = !!(state.geo && state.geo.live);
+      const totalBatchTons = state.batches.reduce((s, b) => s + (b.tons || 0), 0);
       return `
         <div class="space-y-6 fade-in">
           <!-- Welcome Row -->
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <h1 class="text-xl sm:text-2xl font-extrabold text-ink-900">Xin chào, ${esc(state.user.displayName)}</h1>
-              <p class="text-xs sm:text-sm text-ink-600 mt-0.5">Theo dõi tiến độ kỳ gom #ORD-100 và dòng tiền xoay vòng trực tiếp.</p>
+              <h1 class="text-xl sm:text-2xl font-extrabold text-ink-900">Xin chào, ${esc(state.user.displayName || state.user.email || 'Bạn')}</h1>
+              <p class="text-xs sm:text-sm text-ink-600 mt-0.5">Theo dõi lô hàng, Camera GPS và báo cáo tài chính TT133 của đơn vị.</p>
             </div>
-            <button onclick="openGeoModal()" class="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-brand-700 hover:bg-brand-800 text-white font-semibold text-sm shadow-xs transition">
-              <i data-lucide="radar" class="w-4 h-4"></i>
-              <span>Quét vựa gần nhất</span>
-            </button>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="navigateTo('weigh')" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-brand-700 hover:bg-brand-800 text-white font-semibold text-xs sm:text-sm shadow-xs transition">
+                <i data-lucide="camera" class="w-4 h-4"></i>
+                <span>Camera GPS</span>
+              </button>
+              <button onclick="openGeoModal()" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-line hover:border-brand-700 text-ink-900 font-semibold text-xs sm:text-sm transition">
+                <i data-lucide="radar" class="w-4 h-4 text-brand-700"></i>
+                <span>Quét vựa GPS</span>
+              </button>
+            </div>
           </div>
 
           <!-- 3-Column KPI Strip -->
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div class="bg-white rounded-2xl p-5 border border-line shadow-card">
-              <div class="text-xs font-medium text-ink-400">Sản lượng đã gom & trả tiền</div>
-              <div class="font-mono text-2xl font-bold text-brand-700 mt-1.5">${state.collectedTons} / ${state.factoryTargetTons} <span class="text-sm font-sans font-semibold text-ink-600">tấn</span></div>
-              <div class="text-xs text-brand-600 font-semibold mt-1">Đạt ${pct}% mục tiêu đơn nhà máy</div>
+              <div class="text-xs font-medium text-ink-400">Sản lượng đã thanh toán</div>
+              <div class="font-mono text-2xl font-bold text-brand-700 mt-1.5">${state.collectedTons} / ${totalBatchTons} <span class="text-sm font-sans font-semibold text-ink-600">tấn</span></div>
+              <div class="text-xs text-ink-500 mt-1">Tổng ${state.batches.length} lô hàng đã tạo</div>
             </div>
-            <div class="bg-white rounded-2xl p-5 border border-line shadow-card">
-              <div class="text-xs font-medium text-ink-400">Công suất Xưởng A</div>
-              <div class="font-mono text-2xl font-bold text-ink-900 mt-1.5">50 <span class="text-sm font-sans font-semibold text-ink-600">tấn / chu kỳ</span></div>
-              <div class="text-xs text-ink-400 mt-1">Tối ưu tách lô xoay vòng vốn</div>
+            <div onclick="navigateTo('weigh')" class="cursor-pointer bg-white rounded-2xl p-5 border border-line hover:border-brand-700 shadow-card transition">
+              <div class="text-xs font-medium text-ink-400">Bản ghi Camera & GPS</div>
+              <div class="font-mono text-2xl font-bold text-ink-900 mt-1.5">${(state.qcRecords || []).length} <span class="text-sm font-sans font-semibold text-ink-600">tệp</span></div>
+              <div class="text-xs ${gpsLive ? 'text-brand-700' : 'text-amber-700'} font-semibold mt-1">${gpsLive ? `GPS: ${state.geo.lat.toFixed(4)}, ${state.geo.lng.toFixed(4)}` : 'Bấm để mở Camera GPS →'}</div>
             </div>
             <div onclick="navigateTo('batches')" class="cursor-pointer bg-white rounded-2xl p-5 border border-line hover:border-brand-700 shadow-card transition">
               <div class="text-xs font-medium text-ink-400">Lô chờ thanh toán VietQR</div>
               <div class="font-mono text-2xl font-bold ${pendingCount > 0 ? 'text-red-700' : 'text-brand-700'} mt-1.5">${pendingCount} <span class="text-sm font-sans font-semibold text-ink-600">lô hàng</span></div>
               <div class="text-xs text-brand-700 font-semibold mt-1">Xem danh sách lô →</div>
-            </div>
-          </div>
-
-          <!-- Active Factory Order #ORD-100 (With Real Banner Photo) & 3-Stage Capital Rotation -->
-          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            <div class="lg:col-span-7 bg-white rounded-2xl border border-line shadow-card overflow-hidden">
-              <div class="relative h-32 bg-brand-900 overflow-hidden">
-                <img src="${PHOTOS.industrial}" alt="Nhà máy VinaPolymer Green" class="w-full h-full object-cover opacity-55" onerror="this.style.display='none'" />
-                <div class="absolute inset-0 bg-gradient-to-r from-brand-900/95 via-brand-800/75 to-transparent"></div>
-                <div class="relative z-10 p-5 h-full flex flex-col justify-between text-white">
-                  <div class="flex items-center justify-between flex-wrap gap-2">
-                    <span class="font-mono text-[11px] font-bold px-2.5 py-1 rounded-md bg-white/15 border border-white/20">#ORD-100 • ĐANG CHẠY</span>
-                    <span class="text-xs font-medium text-brand-100 flex items-center gap-1.5"><i data-lucide="calendar" class="w-3.5 h-3.5"></i> Hạn chót: 22/11/2026</span>
-                  </div>
-                  <div>
-                    <h2 class="text-lg font-extrabold leading-tight">100 Tấn Nhựa HDPE / PP Xay Sạch</h2>
-                    <p class="text-xs text-brand-100/90 mt-0.5">Nhà máy đặt hàng: <strong>VinaPolymer Green</strong></p>
-                  </div>
-                </div>
-              </div>
-              <div class="p-6 space-y-4">
-                <div>
-                  <div class="flex justify-between text-xs font-semibold mb-1.5">
-                    <span class="text-ink-600">Tiến độ lũy kế</span>
-                    <span class="font-mono text-brand-700">${pct}%</span>
-                  </div>
-                  <div class="w-full h-2.5 bg-canvas rounded-full overflow-hidden border border-line">
-                    <div class="h-full bg-brand-700 rounded-full transition-all duration-500" style="width:${pct}%"></div>
-                  </div>
-                </div>
-                <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-200/80 flex items-start gap-2.5 text-xs text-amber-900">
-                  <i data-lucide="bell-ring" class="w-4 h-4 text-amber-700 shrink-0 mt-0.5"></i>
-                  <div>
-                    <strong>Cảnh báo mốc 50%:</strong> Đã gom ${state.collectedTons} tấn. Kết nối thêm vựa gần nhất để hoàn tất Đợt 1 và giải ngân xoay vòng vốn Đợt 2.
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <!-- 3-Stage Timeline -->
-            <div class="lg:col-span-5 bg-white rounded-2xl p-6 border border-line shadow-card space-y-3.5">
-              <h3 class="text-sm font-bold text-ink-900 flex items-center gap-2">
-                <i data-lucide="refresh-cw" class="w-4 h-4 text-brand-700"></i>
-                <span>Lộ trình xoay vòng vốn (3 đợt)</span>
-              </h3>
-              <div class="space-y-2.5">
-                ${[
-                  { num: 1, title: 'Đợt 1 (10/11)', desc: '50 tấn • Giải ngân vốn đầu', done: state.collectedTons >= 50 },
-                  { num: 2, title: 'Đợt 2 (18/11)', desc: '25 tấn • Đạt mốc 75 tấn', done: state.collectedTons >= 75 },
-                  { num: 3, title: 'Đợt 3 (22/11)', desc: '25 tấn • Tất toán đơn 100 tấn', done: state.collectedTons >= 100 }
-                ].map(m => `
-                  <div class="flex items-center justify-between p-3 rounded-xl border ${m.done ? 'bg-brand-50/70 border-brand-100' : 'bg-canvas border-line'}">
-                    <div class="flex items-center gap-3">
-                      <div class="w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center ${m.done ? 'bg-brand-700 text-white' : 'bg-white border border-line text-ink-600'}">
-                        ${m.done ? '✓' : m.num}
-                      </div>
-                      <div>
-                        <div class="text-xs font-bold text-ink-900">${m.title}</div>
-                        <div class="text-[11px] text-ink-600">${m.desc}</div>
-                      </div>
-                    </div>
-                    <span class="text-[11px] font-bold ${m.done ? 'text-brand-600' : 'text-ink-400'}">${m.done ? 'Hoàn tất' : 'Đang mở'}</span>
-                  </div>
-                `).join('')}
-              </div>
             </div>
           </div>
 
@@ -2093,18 +2036,18 @@
               <button onclick="navigateTo('batches')" class="text-xs font-bold text-brand-700 hover:underline">Xem tất cả →</button>
             </div>
             <div class="divide-y divide-line">
-              ${state.batches.slice(0, 3).map(b => `
+              ${state.batches.slice(0, 5).map(b => `
                 <div class="px-6 py-3.5 flex items-center justify-between gap-4 hover:bg-canvas/60 transition">
                   <div class="flex items-center gap-3 min-w-0">
-                    <img src="${b.thumb}" alt="" class="w-10 h-10 rounded-lg object-cover border border-line shrink-0" />
+                    <img src="${esc(b.thumb)}" alt="" class="w-10 h-10 rounded-lg object-cover border border-line shrink-0" />
                     <div class="min-w-0">
-                      <div class="font-mono text-xs font-bold text-ink-900">#${b.id}</div>
-                      <div class="text-xs text-ink-600 truncate">${b.yardName} • ${b.tons} tấn ${b.material}</div>
+                      <div class="font-mono text-xs font-bold text-ink-900">#${esc(b.id)}</div>
+                      <div class="text-xs text-ink-600 truncate">${esc(b.yardName)} • ${b.tons} tấn ${esc(b.material)}</div>
                     </div>
                   </div>
                   <div class="flex items-center gap-3 shrink-0">
                     <span class="font-mono text-xs font-bold text-ink-900 hidden sm:inline">${formatVND(b.amountVnd)}</span>
-                    <button onclick="openQrModal('${b.id}', ${b.status === 'paid'})" class="px-3 py-1.5 rounded-lg text-xs font-bold transition ${b.status === 'paid' ? 'bg-canvas border border-line text-ink-600' : 'bg-brand-700 text-white'}">
+                    <button onclick="openQrModal('${esc(b.id)}', ${b.status === 'paid'})" class="px-3 py-1.5 rounded-lg text-xs font-bold transition ${b.status === 'paid' ? 'bg-canvas border border-line text-ink-600' : 'bg-brand-700 text-white'}">
                       ${b.status === 'paid' ? 'Xem HĐĐT' : 'Quét QR'}
                     </button>
                   </div>
@@ -3056,7 +2999,7 @@
           </div>
 
           <!-- Right 4 cols: Live Preview + Plan -->
-          <div class="lg:col-span-4 lg:sticky lg:top-22 space-y-4">
+          <div class="lg:col-span-4 lg:sticky lg:top-24 space-y-4">
             <div class="bg-white rounded-2xl p-6 border border-line shadow-card overflow-hidden">
               <div class="text-[11px] font-bold uppercase tracking-wider text-ink-400 mb-4 relative z-10">Xem trước hồ sơ đơn vị</div>
               <div id="liveProfilePreview">${buildProfilePreviewHTML()}</div>
@@ -4673,10 +4616,10 @@ function renderBe2() {
           </div>`;
         }).join('')}</div>` : '<p class="text-xs text-ink-500">Chưa có mã thanh toán cho lô này.</p>'}
         <div class="pt-3 border-t border-line grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-          <input id="be2QrTotal" type="number" value="${defaultGross}" class="px-2.5 py-1.5 rounded-lg border border-line font-mono" aria-label="Tổng tiền lô" placeholder="Tổng tiền (đ)" />
-          <input id="be2QrAcc" type="text" value="" class="px-2.5 py-1.5 rounded-lg border border-line font-mono" aria-label="STK nhận" placeholder="STK VCB (tùy chọn)" />
-          <select id="be2QrPct" class="px-2 py-1.5 rounded-lg border border-line font-mono"><option value="85">Tạm ứng 85%</option><option value="90" selected>Tạm ứng 90%</option></select>
-          <select id="be2QrStage" class="px-2 py-1.5 rounded-lg border border-line font-mono"><option value="ADV">ADV (Tạm ứng)</option><option value="FIN">FIN (Tất toán)</option></select>
+          <input id="be2QrTotal" type="number" value="${defaultGross}" class="w-full min-w-0 px-2.5 py-1.5 rounded-lg border border-line font-mono" aria-label="Tổng tiền lô" placeholder="Tổng tiền (đ)" />
+          <input id="be2QrAcc" type="text" value="" class="w-full min-w-0 px-2.5 py-1.5 rounded-lg border border-line font-mono" aria-label="STK nhận" placeholder="STK VCB (tùy chọn)" />
+          <select id="be2QrPct" class="w-full min-w-0 px-2 py-1.5 rounded-lg border border-line font-mono"><option value="85">Tạm ứng 85%</option><option value="90" selected>Tạm ứng 90%</option></select>
+          <select id="be2QrStage" class="w-full min-w-0 px-2 py-1.5 rounded-lg border border-line font-mono"><option value="ADV">ADV (Tạm ứng)</option><option value="FIN">FIN (Tất toán)</option></select>
         </div>
         <button type="button" onclick="be2CalcAndCreateVietQr()" class="w-full py-2 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold">Tính tách tiền & Tạo VietQR</button>
       </div>
@@ -4684,12 +4627,12 @@ function renderBe2() {
       <div class="bg-white border border-line rounded-2xl p-5 shadow-card space-y-3">
         <div class="flex items-center justify-between gap-2">
           <h3 class="font-bold text-sm text-ink-900">Đối soát 4 cờ & Điều chỉnh · <span class="font-mono text-brand-700">${esc(b.lotCode || 'Chưa chọn')}</span></h3>
-          <button type="button" onclick="be2RunReconciliation()" class="px-3 py-1 rounded-lg bg-ink-900 hover:bg-brand-800 text-white text-[11px] font-bold">Chạy đối soát 4 cờ</button>
+          <button type="button" onclick="be2RunReconciliation()" class="px-3 py-1 rounded-lg bg-ink-900 hover:bg-brand-800 text-white text-[11px] font-bold shrink-0">Chạy đối soát 4 cờ</button>
         </div>
         ${evalItems.length && Array.isArray(evalItems[0].flags) ? `<div class="space-y-1.5 text-xs">
           ${evalItems[0].flags.map(f => `<div class="p-2.5 rounded-xl border flex items-center justify-between gap-2 ${f.ok ? 'bg-brand-50 border-brand-100 text-brand-900' : 'bg-amber-50 border-amber-200 text-amber-900'}">
             <span class="font-semibold">${esc(f.label)}</span>
-            <span class="font-bold text-[11px]">${f.ok ? '✓ Đạt' : '! Thiếu / Cảnh báo'}</span>
+            <span class="font-bold text-[11px] shrink-0">${f.ok ? '✓ Đạt' : '! Thiếu / Cảnh báo'}</span>
           </div>`).join('')}
         </div>` : '<p class="text-xs text-ink-500">Bấm "Chạy đối soát 4 cờ" để kiểm tra tự động: Cam kết lô, Camera GPS, VietQR, và Bảng kê TT133.</p>'}
         ${adjItems.length ? `<div class="space-y-1.5 text-xs pt-2 border-t border-line">
@@ -4698,10 +4641,10 @@ function renderBe2() {
             <span class="font-mono font-bold text-amber-900">-${be2FmtVnd(a.delta_amount)}</span>
           </div>`).join('')}
         </div>` : ''}
-        <form onsubmit="be2AddAdjustment(event)" class="pt-2 border-t border-line grid grid-cols-3 gap-2 text-xs">
-          <input id="be2AdjReason" type="text" placeholder="Lý do trừ (vd: Độ ẩm)" class="px-2.5 py-1.5 rounded-lg border border-line" />
-          <input id="be2AdjAmt" type="number" min="0" placeholder="Trừ tiền (đ)" class="px-2.5 py-1.5 rounded-lg border border-line font-mono" />
-          <button type="submit" class="py-1.5 rounded-lg border border-line bg-canvas hover:bg-brand-50 font-bold">+ Điều chỉnh</button>
+        <form onsubmit="be2AddAdjustment(event)" class="pt-2 border-t border-line grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+          <input id="be2AdjReason" type="text" placeholder="Lý do trừ (vd: Độ ẩm)" class="w-full min-w-0 px-2.5 py-1.5 rounded-lg border border-line" />
+          <input id="be2AdjAmt" type="number" min="0" placeholder="Trừ tiền (đ)" class="w-full min-w-0 px-2.5 py-1.5 rounded-lg border border-line font-mono" />
+          <button type="submit" class="w-full py-1.5 rounded-lg border border-line bg-canvas hover:bg-brand-50 font-bold">+ Điều chỉnh</button>
         </form>
       </div>
     </div>
@@ -4710,11 +4653,11 @@ function renderBe2() {
     <div class="bg-white border border-line rounded-2xl shadow-card overflow-hidden">
       <div class="px-5 py-3.5 border-b border-line"><h3 class="font-bold text-sm text-ink-900">Danh sách cam kết lô</h3></div>
       <form onsubmit="be2CreateCommitment(event)" class="p-4 bg-canvas border-b border-line grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
-        <input id="be2LotCodeInp" type="text" placeholder="Mã lô (tự tạo nếu trống)" class="px-2.5 py-2 rounded-lg border border-line bg-white font-mono" />
-        <select id="be2LotMatInp" class="px-2.5 py-2 rounded-lg border border-line bg-white"><option value="PP">PP</option><option value="HDPE">HDPE</option><option value="PET">PET</option></select>
-        <input id="be2LotKgInp" type="number" min="1" placeholder="Khối lượng (kg)" class="px-2.5 py-2 rounded-lg border border-line bg-white font-mono" required />
-        <input id="be2LotPriceInp" type="number" min="1000" value="14000" placeholder="Đơn giá (đ/kg)" class="px-2.5 py-2 rounded-lg border border-line bg-white font-mono" required />
-        <button type="submit" class="py-2 rounded-lg bg-brand-700 hover:bg-brand-800 text-white font-bold col-span-2 sm:col-span-1">+ Tạo cam kết lô</button>
+        <input id="be2LotCodeInp" type="text" placeholder="Mã lô (tự tạo nếu trống)" class="w-full min-w-0 px-2.5 py-2 rounded-lg border border-line bg-white font-mono" />
+        <select id="be2LotMatInp" class="w-full min-w-0 px-2.5 py-2 rounded-lg border border-line bg-white"><option value="PP">PP</option><option value="HDPE">HDPE</option><option value="PET">PET</option></select>
+        <input id="be2LotKgInp" type="number" min="1" placeholder="Khối lượng (kg)" class="w-full min-w-0 px-2.5 py-2 rounded-lg border border-line bg-white font-mono" required />
+        <input id="be2LotPriceInp" type="number" min="1000" value="14000" placeholder="Đơn giá (đ/kg)" class="w-full min-w-0 px-2.5 py-2 rounded-lg border border-line bg-white font-mono" required />
+        <button type="submit" class="w-full py-2 rounded-lg bg-brand-700 hover:bg-brand-800 text-white font-bold col-span-2 sm:col-span-1">+ Tạo cam kết lô</button>
       </form>
       ${b.commitments.length ? `<div class="overflow-x-auto"><table class="w-full text-left text-xs">
         <thead class="bg-canvas text-ink-500"><tr><th class="py-2.5 px-4">Mã lô</th><th class="px-3">Vật liệu</th><th class="px-3">Khối lượng</th><th class="px-3">Giá trị dự kiến</th><th class="px-4">Trạng thái</th></tr></thead>
@@ -4735,10 +4678,10 @@ function renderBe2() {
         ${hasWarn ? '<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-700">Cần chuyển khoản (tiền mặt ≥ 5tr)</span>' : ''}
       </div>
       <form onsubmit="be2AddStatement(event)" class="p-4 bg-canvas border-b border-line grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
-        <input id="be2StmtSeller" type="text" placeholder="Tên người bán / vựa" class="px-2.5 py-2 rounded-lg border border-line bg-white" required />
-        <input id="be2StmtKg" type="number" min="1" placeholder="Số kg" class="px-2.5 py-2 rounded-lg border border-line bg-white font-mono" required />
-        <input id="be2StmtAmount" type="number" min="1000" placeholder="Thành tiền (đ)" class="px-2.5 py-2 rounded-lg border border-line bg-white font-mono" required />
-        <select id="be2StmtMethod" class="px-2.5 py-2 rounded-lg border border-line bg-white"><option value="BANK_TRANSFER">Chuyển khoản</option><option value="CASH">Tiền mặt</option></select>
+        <input id="be2StmtSeller" type="text" placeholder="Tên người bán / vựa" class="w-full min-w-0 px-2.5 py-2 rounded-lg border border-line bg-white" required />
+        <input id="be2StmtKg" type="number" min="1" placeholder="Số kg" class="w-full min-w-0 px-2.5 py-2 rounded-lg border border-line bg-white font-mono" required />
+        <input id="be2StmtAmount" type="number" min="1000" placeholder="Thành tiền (đ)" class="w-full min-w-0 px-2.5 py-2 rounded-lg border border-line bg-white font-mono" required />
+        <select id="be2StmtMethod" class="w-full min-w-0 px-2.5 py-2 rounded-lg border border-line bg-white"><option value="BANK_TRANSFER">Chuyển khoản</option><option value="CASH">Tiền mặt</option></select>
         <div class="flex gap-1.5 col-span-2 sm:col-span-1">
           <input id="be2StmtDate" type="hidden" value="${esc(b.month)}-15" />
           <button type="submit" class="w-full py-2 rounded-lg bg-ink-900 hover:bg-brand-800 text-white font-bold">+ Thêm dòng</button>
