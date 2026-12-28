@@ -183,3 +183,105 @@ def test_quen_mat_khau_va_dat_lai():
     assert c.post("/auth/login", json={"email": "reset@test.vn", "password": "newpassword"}).status_code == 200
 
 
+def test_profile_patch_va_yards(tmp_path):
+    w = register_and_verify("ws@test.vn", role="WORKSHOP", name="Xưởng Mới")
+    d = register_and_verify("depot@test.vn", role="DEPOT", name="Vựa Thật 1")
+
+    me_patch = c.patch(
+        "/me",
+        headers=H(d),
+        json={
+            "name": "Vựa Thật Đồng Nai",
+            "phone": "0911222333",
+            "phones": ["0911222333", "0988777666"],
+            "tax_id": "3603888999",
+            "province": "Đồng Nai",
+            "address": "Biên Hòa, Đồng Nai",
+            "lat": 10.95,
+            "lng": 106.82,
+        },
+    )
+    assert me_patch.status_code == 200, me_patch.text
+    me = me_patch.json()
+    assert me["name"] == "Vựa Thật Đồng Nai"
+    assert me["tax_id"] == "3603888999"
+    assert me["province"] == "Đồng Nai"
+    assert me["lat"] == 10.95
+    assert len(me["phones"]) == 2
+
+    yards = c.get("/yards", headers=H(w)).json()
+    assert any(y["name"] == "Vựa Thật Đồng Nai" and y["province"] == "Đồng Nai" for y in yards)
+
+
+def test_qc_media_upload_va_serve(tmp_path, monkeypatch):
+    monkeypatch.setattr(auth, "MEDIA_DIR", tmp_path)
+    u = register_and_verify("media@test.vn", role="WORKSHOP", name="Camera User")
+
+    import base64
+    b64 = base64.b64encode(b"fake-jpeg-bytes").decode()
+    up_json = c.post(
+        "/qc/upload",
+        headers=H(u),
+        json={"data_url": f"data:image/jpeg;base64,{b64}", "ext": "jpg"},
+    )
+    assert up_json.status_code == 200, up_json.text
+    media_url = up_json.json()["media_url"]
+    assert media_url.startswith("/qc/media/")
+
+    fetched = c.get(media_url)
+    assert fetched.status_code == 200
+    assert fetched.content == b"fake-jpeg-bytes"
+
+    up_bin = c.post(
+        "/qc/upload",
+        headers={**H(u), "X-File-Ext": "webm", "Content-Type": "video/webm"},
+        content=b"fake-webm-video",
+    )
+    assert up_bin.status_code == 200, up_bin.text
+    vid_url = up_bin.json()["media_url"]
+    assert c.get(vid_url).content == b"fake-webm-video"
+
+    rec = c.post(
+        "/qc/records",
+        headers=H(u),
+        json={"media_type": "photo", "media_url": media_url, "batch_code": "LO-99", "lat": 10.8, "lng": 106.7},
+    )
+    assert rec.status_code == 200
+    assert rec.json()["media_url"] == media_url
+
+
+def test_listings_va_batches_co_lap_tai_khoan():
+    u1 = register_and_verify("biz1@test.vn", role="WORKSHOP", name="Xưởng 1")
+    u2 = register_and_verify("biz2@test.vn", role="WORKSHOP", name="Xưởng 2")
+
+    assert c.get("/listings?scope=mine", headers=H(u1)).json() == []
+    assert c.get("/batches", headers=H(u1)).json() == []
+
+    lst = c.post(
+        "/listings",
+        headers=H(u1),
+        json={"type": "sell", "material": "PP", "title": "Bán 10 tấn PP", "tons": 10, "priceVnd": 13500000, "province": "Bình Dương"},
+    )
+    assert lst.status_code == 200, lst.text
+    lid = lst.json()["id"]
+    assert len(c.get("/listings?scope=mine", headers=H(u1)).json()) == 1
+    assert c.get("/listings?scope=mine", headers=H(u2)).json() == []
+    assert c.delete(f"/listings/{lid}", headers=H(u2)).status_code == 404
+    assert c.delete(f"/listings/{lid}", headers=H(u1)).status_code == 200
+    assert c.get("/listings?scope=mine", headers=H(u1)).json() == []
+
+    bat = c.post(
+        "/batches",
+        headers=H(u1),
+        json={"yardName": "Vựa Test", "material": "HDPE", "tons": 12, "amountVnd": 168000000},
+    )
+    assert bat.status_code == 200, bat.text
+    bcode = bat.json()["id"]
+    assert bat.json()["status"] == "pending"
+    assert len(c.get("/batches", headers=H(u1)).json()) == 1
+    assert c.get("/batches", headers=H(u2)).json() == []
+
+    paid = c.patch(f"/batches/{bcode}", headers=H(u1), json={"status": "paid"})
+    assert paid.status_code == 200
+    assert paid.json()["status"] == "paid"
+

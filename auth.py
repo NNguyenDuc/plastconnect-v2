@@ -1,4 +1,5 @@
-"""Đăng ký và đăng nhập bằng Email + Mật khẩu (kèm xác thực Email), phân quyền theo vai trò.
+"""Đăng ký và đăng nhập bằng Email + Mật khẩu (kèm xác thực Email), hồ sơ người dùng,
+lưu ảnh/video Camera GPS, tin đăng nguồn hàng và lô hàng giao dịch.
 
 Biến môi trường:
   JWT_SECRET      bắt buộc, chuỗi bí mật dài và ngẫu nhiên
@@ -10,13 +11,16 @@ Biến môi trường:
   SMTP_FROM       tên/email hiển thị người gửi (mặc định lấy SMTP_USER)
   ADMIN_EMAILS    danh sách email được làm quản trị viên, ngăn cách bằng dấu phẩy
 """
+import base64
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 import hashlib
 import hmac
+import json
 import logging
 import os
+from pathlib import Path
 import re
 import secrets
 import smtplib
@@ -26,8 +30,9 @@ import uuid
 
 import jwt
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
-from sqlalchemy import Boolean, DateTime, Integer, String, Uuid, select
+from sqlalchemy import Boolean, DateTime, Float, Integer, String, Text, Uuid, func, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from db import Base, get_db
@@ -48,6 +53,10 @@ ROLES = {"FACTORY", "WORKSHOP", "DEPOT", "ADMIN"}
 SELF_REGISTER = ROLES - {"ADMIN"}          # quản trị viên không bao giờ tự đăng ký được
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+MEDIA_DIR = Path(__file__).resolve().parent / "uploads"
+MEDIA_DIR.mkdir(parents=True, exist_ok=True)
+ALLOWED_MEDIA_EXTS = {"jpg", "jpeg", "png", "webp", "mp4", "webm"}
+MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 
 
 def utcnow() -> datetime:
@@ -97,6 +106,12 @@ class User(Base):
     role: Mapped[str] = mapped_column(String(16))
     organization_id: Mapped[Optional[uuid.UUID]] = mapped_column(Uuid, nullable=True)
     plan_type: Mapped[str] = mapped_column(String(16), default="FREE")
+    tax_id: Mapped[str] = mapped_column(String(32), default="")
+    province: Mapped[str] = mapped_column(String(80), default="")
+    address: Mapped[str] = mapped_column(String(255), default="")
+    phones_json: Mapped[str] = mapped_column(Text, default="[]")
+    lat: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    lng: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     is_verified: Mapped[bool] = mapped_column(Boolean, default=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
@@ -119,14 +134,49 @@ class QcRecord(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(Uuid, index=True)
     user_email: Mapped[str] = mapped_column(String(255), index=True)
     media_type: Mapped[str] = mapped_column(String(16))         # photo | video
+    media_url: Mapped[str] = mapped_column(String(255), default="")
     batch_code: Mapped[str] = mapped_column(String(64), default="")
-    lat: Mapped[Optional[float]] = mapped_column(nullable=True)
-    lng: Mapped[Optional[float]] = mapped_column(nullable=True)
+    lat: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    lng: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     accuracy_m: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     address: Mapped[str] = mapped_column(String(500), default="")
     note: Mapped[str] = mapped_column(String(500), default="")
     duration_sec: Mapped[int] = mapped_column(Integer, default=0)
     captured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Listing(Base):
+    __tablename__ = "listings"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, index=True)
+    user_email: Mapped[str] = mapped_column(String(255), index=True)
+    user_name: Mapped[str] = mapped_column(String(120), default="")
+    listing_type: Mapped[str] = mapped_column(String(16), default="sell")   # sell | buy
+    material: Mapped[str] = mapped_column(String(32))
+    title: Mapped[str] = mapped_column(String(200))
+    tons: Mapped[float] = mapped_column(Float, default=0.0)
+    price_vnd: Mapped[int] = mapped_column(Integer, default=0)
+    province: Mapped[str] = mapped_column(String(80), default="")
+    thumb: Mapped[str] = mapped_column(String(500), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class BatchOrder(Base):
+    __tablename__ = "batch_orders"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    code: Mapped[str] = mapped_column(String(64), index=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, index=True)
+    yard_name: Mapped[str] = mapped_column(String(160))
+    material: Mapped[str] = mapped_column(String(32))
+    tons: Mapped[float] = mapped_column(Float, default=0.0)
+    amount_vnd: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String(16), default="pending")       # pending | paid
+    invoice_serial: Mapped[str] = mapped_column(String(64), default="")
+    tax_id: Mapped[str] = mapped_column(String(32), default="")
+    bank_name: Mapped[str] = mapped_column(String(80), default="")
+    account_no: Mapped[str] = mapped_column(String(64), default="")
+    thumb: Mapped[str] = mapped_column(String(500), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 # ---------------------------------------------------------------- Dữ liệu vào ra
@@ -136,6 +186,7 @@ class RegisterIn(BaseModel):
     name: str
     role: str
     phone: Optional[str] = None
+    tax_id: Optional[str] = ""
 
 
 class VerifyEmailIn(BaseModel):
@@ -152,6 +203,17 @@ class LoginIn(BaseModel):
     password: str
 
 
+class MePatchIn(BaseModel):
+    name: Optional[str] = None
+    phone: Optional[str] = None
+    phones: Optional[list[str]] = None
+    tax_id: Optional[str] = None
+    province: Optional[str] = None
+    address: Optional[str] = None
+    lat: Optional[float] = None
+    lng: Optional[float] = None
+
+
 class AdminUserPatch(BaseModel):
     name: Optional[str] = None
     role: Optional[str] = None
@@ -160,14 +222,33 @@ class AdminUserPatch(BaseModel):
     organization_id: Optional[uuid.UUID] = None
 
 
+def _parse_phones(u: User) -> list[str]:
+    try:
+        arr = json.loads(u.phones_json or "[]")
+        if isinstance(arr, list):
+            out = [str(x).strip() for x in arr if str(x).strip()]
+            if u.phone and u.phone not in out:
+                out.insert(0, u.phone)
+            return out[:5]
+    except (ValueError, TypeError):
+        pass
+    return [u.phone] if u.phone else []
+
+
 def user_out(u: User) -> dict:
     return {
         "id": str(u.id),
         "email": u.email,
         "name": u.name,
         "phone": u.phone,
+        "phones": _parse_phones(u),
         "role": u.role,
         "plan_type": u.plan_type,
+        "tax_id": u.tax_id or "",
+        "province": u.province or "",
+        "address": u.address or "",
+        "lat": u.lat,
+        "lng": u.lng,
         "organization_id": str(u.organization_id) if u.organization_id else None,
         "is_verified": u.is_verified,
         "is_active": u.is_active,
@@ -336,14 +417,27 @@ def register(body: RegisterIn, request: Request, db: Session = Depends(get_db)):
         raise HTTPException(409, "Email này đã được đăng ký, vui lòng đăng nhập")
 
     pw_hash = hash_password(body.password)
+    tax_id = (body.tax_id or "").strip()[:32]
+    phones_json = json.dumps([phone] if phone else [])
     if existing:
         existing.name = name
         existing.role = role
         existing.phone = phone
+        existing.phones_json = phones_json
+        existing.tax_id = tax_id
         existing.password_hash = pw_hash
         user = existing
     else:
-        user = User(email=email, phone=phone, name=name, password_hash=pw_hash, role=role, is_verified=False)
+        user = User(
+            email=email,
+            phone=phone,
+            phones_json=phones_json,
+            tax_id=tax_id,
+            name=name,
+            password_hash=pw_hash,
+            role=role,
+            is_verified=False,
+        )
         db.add(user)
     db.flush()
 
@@ -475,8 +569,81 @@ def me(user: User = Depends(current_user)):
     return user_out(user)
 
 
+@router.patch("/me")
+def update_me(body: MePatchIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    if body.name is not None:
+        nm = body.name.strip()
+        if len(nm) < 2:
+            raise HTTPException(422, "Tên hiển thị tối thiểu 2 ký tự")
+        user.name = nm[:120]
+    if body.phone is not None:
+        user.phone = normalize_phone_optional(body.phone)
+    if body.phones is not None:
+        cleaned = []
+        for raw in body.phones[:5]:
+            p = normalize_phone_optional(raw)
+            if p and p not in cleaned:
+                cleaned.append(p)
+        user.phones_json = json.dumps(cleaned)
+        if cleaned and not user.phone:
+            user.phone = cleaned[0]
+    if body.tax_id is not None:
+        user.tax_id = body.tax_id.strip()[:32]
+    if body.province is not None:
+        user.province = body.province.strip()[:80]
+    if body.address is not None:
+        user.address = body.address.strip()[:255]
+    if body.lat is not None and body.lng is not None:
+        user.lat = float(body.lat)
+        user.lng = float(body.lng)
+    db.commit()
+    db.refresh(user)
+    return user_out(user)
+
+
+# ---------------------------------------------------------------- Vựa & Bản đồ thực
+@router.get("/yards")
+def list_yards(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Trả danh sách các xưởng/vựa đã đăng ký, xác thực và cập nhật tọa độ GPS thật."""
+    rows = db.scalars(
+        select(User)
+        .where(
+            User.is_active.is_(True),
+            User.is_verified.is_(True),
+            User.role.in_(["WORKSHOP", "DEPOT"]),
+            User.lat.is_not(None),
+            User.lng.is_not(None),
+            User.id != user.id,
+        )
+        .order_by(User.created_at.desc())
+        .limit(50)
+    ).all()
+    return [
+        {
+            "id": str(u.id),
+            "code": u.role[:3] + "-" + str(u.id)[:4].upper(),
+            "name": u.name,
+            "role": u.role,
+            "province": u.province or "",
+            "address": u.address or "",
+            "phone": u.phone or "",
+            "tax_id": u.tax_id or "",
+            "lat": u.lat,
+            "lng": u.lng,
+        }
+        for u in rows
+    ]
+
+
+# ---------------------------------------------------------------- Camera & GPS Records
+class QcUploadIn(BaseModel):
+    data_url: str
+    ext: Optional[str] = None
+
+
 class QcRecordIn(BaseModel):
     media_type: str = "photo"
+    media_url: str = ""
     batch_code: str = ""
     lat: Optional[float] = None
     lng: Optional[float] = None
@@ -490,6 +657,7 @@ def qc_record_out(r: QcRecord) -> dict:
     return {
         "id": r.id,
         "media_type": r.media_type,
+        "media_url": r.media_url or "",
         "batch_code": r.batch_code,
         "lat": r.lat,
         "lng": r.lng,
@@ -501,6 +669,52 @@ def qc_record_out(r: QcRecord) -> dict:
     }
 
 
+@router.post("/qc/upload")
+async def upload_qc_media(request: Request, user: User = Depends(current_user)):
+    """Lưu ảnh/video quay chụp thật vào thư mục uploads/ của server."""
+    ctype = (request.headers.get("content-type") or "").lower()
+    raw_bytes = b""
+    ext = ""
+
+    if "application/json" in ctype:
+        body = await request.json()
+        data_url = str(body.get("data_url") or "")
+        ext = str(body.get("ext") or "").lower().lstrip(".")
+        if data_url.startswith("data:") and ";base64," in data_url:
+            header, b64 = data_url.split(";base64,", 1)
+            mime = header[5:].split(";")[0].lower()
+            if not ext:
+                ext = mime.split("/")[-1].replace("jpeg", "jpg")
+            raw_bytes = base64.b64decode(b64)
+        else:
+            raise HTTPException(422, "Thiếu dữ liệu base64 hợp lệ")
+    else:
+        raw_bytes = await request.body()
+        ext = (request.headers.get("x-file-ext") or ctype.split("/")[-1].split(";")[0] or "webm").lower().lstrip(".")
+        if ext == "jpeg":
+            ext = "jpg"
+
+    if ext not in ALLOWED_MEDIA_EXTS:
+        raise HTTPException(422, "Định dạng file không hỗ trợ (chỉ nhận jpg, png, webp, mp4, webm)")
+    if not raw_bytes or len(raw_bytes) > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, "File rỗng hoặc vượt quá 25 MB")
+
+    fname = f"{user.id.hex[:8]}_{uuid.uuid4().hex[:12]}.{ext}"
+    (MEDIA_DIR / fname).write_bytes(raw_bytes)
+    return {"media_url": f"/qc/media/{fname}", "size": len(raw_bytes)}
+
+
+@router.get("/qc/media/{filename}")
+def get_qc_media(filename: str):
+    safe_name = Path(filename).name
+    if safe_name != filename or "." not in safe_name:
+        raise HTTPException(404, "Không tìm thấy file")
+    path = MEDIA_DIR / safe_name
+    if not path.is_file():
+        raise HTTPException(404, "Không tìm thấy file")
+    return FileResponse(path)
+
+
 @router.post("/qc/records")
 def create_qc_record(body: QcRecordIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     mt = body.media_type.lower().strip()
@@ -510,6 +724,7 @@ def create_qc_record(body: QcRecordIn, user: User = Depends(current_user), db: S
         user_id=user.id,
         user_email=user.email,
         media_type=mt,
+        media_url=(body.media_url or "").strip()[:255],
         batch_code=(body.batch_code or "").strip()[:64],
         lat=body.lat,
         lng=body.lng,
@@ -535,12 +750,173 @@ def list_qc_records(limit: int = 30, user: User = Depends(current_user), db: Ses
     return [qc_record_out(r) for r in db.scalars(q)]
 
 
+# ---------------------------------------------------------------- Tin đăng nguồn hàng
+class ListingIn(BaseModel):
+    type: str = "sell"
+    material: str
+    title: str
+    tons: float
+    priceVnd: int
+    province: str = ""
+    thumb: str = ""
+
+
+def listing_out(l: Listing) -> dict:
+    return {
+        "id": l.id,
+        "type": l.listing_type,
+        "material": l.material,
+        "title": l.title,
+        "tons": l.tons,
+        "priceVnd": l.price_vnd,
+        "province": l.province,
+        "thumb": l.thumb,
+        "userName": l.user_name,
+        "createdAt": aware(l.created_at).strftime("%d/%m/%Y %H:%M"),
+    }
+
+
+@router.get("/listings")
+def list_listings(scope: str = "mine", user: User = Depends(current_user), db: Session = Depends(get_db)):
+    q = select(Listing).order_by(Listing.created_at.desc()).limit(100)
+    if scope != "all":
+        q = q.where(Listing.user_id == user.id)
+    return [listing_out(l) for l in db.scalars(q)]
+
+
+@router.post("/listings")
+def create_listing(body: ListingIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    lt = body.type.lower().strip()
+    if lt not in {"sell", "buy"}:
+        raise HTTPException(422, "Loại tin phải là sell hoặc buy")
+    title = (body.title or "").strip()
+    if len(title) < 3:
+        raise HTTPException(422, "Tiêu đề tin tối thiểu 3 ký tự")
+    if body.tons <= 0 or body.priceVnd <= 0:
+        raise HTTPException(422, "Sản lượng và đơn giá phải lớn hơn 0")
+    row = Listing(
+        user_id=user.id,
+        user_email=user.email,
+        user_name=user.name,
+        listing_type=lt,
+        material=body.material.strip()[:32],
+        title=title[:200],
+        tons=float(body.tons),
+        price_vnd=int(body.priceVnd),
+        province=(body.province or user.province or "").strip()[:80],
+        thumb=(body.thumb or "").strip()[:500],
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return listing_out(row)
+
+
+@router.delete("/listings/{listing_id}")
+def delete_listing(listing_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    row = db.get(Listing, listing_id)
+    if not row or row.user_id != user.id:
+        raise HTTPException(404, "Không tìm thấy tin đăng")
+    db.delete(row)
+    db.commit()
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- Lô hàng giao dịch
+class BatchIn(BaseModel):
+    yardName: str
+    material: str
+    tons: float
+    amountVnd: int
+    taxId: str = ""
+    bankName: str = ""
+    accountNo: str = ""
+    thumb: str = ""
+
+
+class BatchPatchIn(BaseModel):
+    status: str
+
+
+def batch_out(b: BatchOrder) -> dict:
+    return {
+        "id": b.code,
+        "dbId": b.id,
+        "yardName": b.yard_name,
+        "material": b.material,
+        "tons": b.tons,
+        "amountVnd": b.amount_vnd,
+        "status": b.status,
+        "invoiceSerial": b.invoice_serial,
+        "taxId": b.tax_id,
+        "bankName": b.bank_name,
+        "accountNo": b.account_no,
+        "thumb": b.thumb,
+        "createdAt": aware(b.created_at).strftime("%d/%m/%Y %H:%M"),
+    }
+
+
+@router.get("/batches")
+def list_batches(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    rows = db.scalars(
+        select(BatchOrder).where(BatchOrder.user_id == user.id).order_by(BatchOrder.created_at.desc()).limit(100)
+    ).all()
+    return [batch_out(b) for b in rows]
+
+
+@router.post("/batches")
+def create_batch(body: BatchIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    if body.tons <= 0 or body.amountVnd <= 0:
+        raise HTTPException(422, "Sản lượng và số tiền phải lớn hơn 0")
+    cnt = db.scalar(select(func.count(BatchOrder.id)).where(BatchOrder.user_id == user.id)) or 0
+    mat = (body.material or "PP").split("/")[0].strip().upper()[:10]
+    code = f"BATCH-{mat}-{cnt + 1:02d}"
+    row = BatchOrder(
+        code=code,
+        user_id=user.id,
+        yard_name=body.yardName.strip()[:160],
+        material=body.material.strip()[:32],
+        tons=float(body.tons),
+        amount_vnd=int(body.amountVnd),
+        status="pending",
+        invoice_serial=f"1C26TAA-{10000 + cnt + 1:06d}",
+        tax_id=(body.taxId or "").strip()[:32],
+        bank_name=(body.bankName or "").strip()[:80],
+        account_no=(body.accountNo or "").strip()[:64],
+        thumb=(body.thumb or "").strip()[:500],
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return batch_out(row)
+
+
+@router.patch("/batches/{batch_code}")
+def update_batch(batch_code: str, body: BatchPatchIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    st = body.status.lower().strip()
+    if st not in {"pending", "paid"}:
+        raise HTTPException(422, "Trạng thái phải là pending hoặc paid")
+    row = db.scalar(select(BatchOrder).where(BatchOrder.user_id == user.id, BatchOrder.code == batch_code))
+    if not row:
+        raise HTTPException(404, "Không tìm thấy lô hàng")
+    row.status = st
+    db.commit()
+    db.refresh(row)
+    return batch_out(row)
+
+
 @router.get("/auth/stats")
 def auth_stats(db: Session = Depends(get_db)):
-    from sqlalchemy import func
     total_users = db.scalar(select(func.count(User.id))) or 0
     total_qc = db.scalar(select(func.count(QcRecord.id))) or 0
-    return {"total_users": total_users, "total_qc_records": total_qc}
+    total_listings = db.scalar(select(func.count(Listing.id))) or 0
+    total_batches = db.scalar(select(func.count(BatchOrder.id))) or 0
+    return {
+        "total_users": total_users,
+        "total_qc_records": total_qc,
+        "total_listings": total_listings,
+        "total_batches": total_batches,
+    }
 
 
 # ---------------------------------------------------------------- Quản trị

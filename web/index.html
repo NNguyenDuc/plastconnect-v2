@@ -619,15 +619,13 @@
       <!-- Active User Pill -->
       <div class="p-4 border-b border-line">
         <div class="p-3 rounded-xl bg-canvas border border-line flex items-center gap-3">
-          <div id="sideAvatar" class="w-9 h-9 rounded-full bg-brand-700 text-white font-bold text-xs flex items-center justify-center shrink-0">XA</div>
+          <div id="sideAvatar" class="w-9 h-9 rounded-full bg-brand-700 text-white font-bold text-xs flex items-center justify-center shrink-0">PC</div>
           <div class="min-w-0 flex-1">
-            <div id="sideUserName" class="text-xs font-bold text-ink-900 truncate">Xưởng Gom A</div>
+            <div id="sideUserName" class="text-xs font-bold text-ink-900 truncate">Tài khoản mới</div>
             <div class="flex items-center gap-1.5 mt-0.5">
               <span class="inline-flex items-center gap-0.5 text-[10px] font-bold text-brand-600">
-                <i data-lucide="shield-check" class="w-3 h-3"></i> VNeID L2
+                <i data-lucide="shield-check" class="w-3 h-3"></i> Đã bảo mật
               </span>
-              <span class="text-ink-400">•</span>
-              <span class="text-[10px] font-bold text-ink-600">Gói Pro</span>
             </div>
           </div>
         </div>
@@ -643,7 +641,7 @@
         </button>
         <button onclick="navigateTo('batches')" id="side-batches" class="side-nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition">
           <span class="flex items-center gap-2.5"><i data-lucide="package-check" class="w-4 h-4"></i><span data-i18n="navBatches">Lô hàng & QR</span></span>
-          <span id="sideBatchBadge" class="px-1.5 py-0.5 rounded-full bg-red-100 text-red-700 font-mono text-[10px] font-bold">1</span>
+          <span id="sideBatchBadge" class="px-1.5 py-0.5 rounded-full bg-red-100 text-red-700 font-mono text-[10px] font-bold">0</span>
         </button>
         <button onclick="navigateTo('listings')" id="side-listings" class="side-nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition">
           <span class="flex items-center gap-2.5"><i data-lucide="clipboard-list" class="w-4 h-4"></i><span data-i18n="navListings">Tin đăng của tôi</span></span>
@@ -661,7 +659,7 @@
         <button onclick="openApiConfigModal()" class="api-status-badge w-full flex items-center justify-between px-3 py-2 rounded-xl border border-line bg-canvas hover:bg-brand-50 text-[11px] font-bold text-ink-600 transition mb-1" title="Kiểm tra hoặc đổi địa chỉ FastAPI">
           <span class="flex items-center gap-2">
             <span class="api-status-dot w-2 h-2 rounded-full bg-amber-500"></span>
-            <span class="api-status-text">Demo Offline</span>
+            <span class="api-status-text">Offline</span>
           </span>
           <i data-lucide="settings-2" class="w-3.5 h-3.5 text-ink-400"></i>
         </button>
@@ -797,8 +795,8 @@
       </p>
       <div class="mt-4 p-3 rounded-xl bg-canvas border border-line flex items-center justify-between text-left">
         <div>
-          <p class="text-xs font-bold text-ink-900">Xưởng Gom A (Biên Hòa)</p>
-          <p class="font-mono text-[11px] text-ink-400">10.9465° N, 106.8235° E</p>
+          <p class="text-xs font-bold text-ink-900">Tọa độ thiết bị hiện tại</p>
+          <p class="font-mono text-[11px] text-ink-400">Lấy trực tiếp từ GPS điện thoại / trình duyệt</p>
         </div>
         <span class="px-2 py-0.5 rounded bg-brand-50 text-brand-600 text-[10px] font-bold">GPS Sẵn sàng</span>
       </div>
@@ -928,7 +926,7 @@
   <!-- ===================================================================== -->
   <script>
     // ==================== BACKEND FASTAPI CONFIGURATION ====================
-    const DEFAULT_API = 'https://plastconnect.onrender.com';
+    const DEFAULT_API = (location.protocol.startsWith('http') ? location.origin : 'http://localhost:8000');
     let API_BASE = location.pathname.startsWith('/app/') ? location.origin : (() => {
       const v = (localStorage.getItem('pc_api_base') || '').replace(/\/+$/, '');
       return v && !/trycloudflare\.com/.test(v) ? v : DEFAULT_API;
@@ -968,7 +966,7 @@
         dot.classList.toggle('bg-amber-500', !online);
       });
       document.querySelectorAll('.api-status-text').forEach(txt => {
-        txt.textContent = online ? 'API Live' : 'Demo Offline';
+        txt.textContent = online ? 'API Live' : 'Offline';
       });
     }
 
@@ -1113,226 +1111,33 @@
 
       // User Profile
       user: {
-        displayName: 'Xưởng Gom A — Biên Hòa',
+        displayName: '',
         role: 'WORKSHOP',
-        taxId: '3603829104',
-        province: 'Đồng Nai',
-        address: 'Lô C2, KCN Biên Hòa 2, Đồng Nai',
-        primaryPhone: '0908 123 456',
-        phones: ['0908 123 456', '0912 889 234'],
-        inviteCode: 'PC-A839',
-        plan: 'PRO'
+        taxId: '',
+        province: '',
+        address: '',
+        primaryPhone: '',
+        phones: [],
+        email: '',
+        lat: null,
+        lng: null,
+        inviteCode: '',
+        plan: 'FREE',
+        isVerified: false
       },
 
       // Operational Data
       radiusKm: 20,
       materialFilter: 'All',
-      selectedYardId: 'B1',
-      splitTonnage: 25,
-      collectedTons: 25,
-      factoryTargetTons: 100,
+      selectedYardId: null,
+      splitTonnage: 0,
+      collectedTons: 0,
+      factoryTargetTons: 0,
 
-      yards: [
-        {
-          id: 'B1',
-          code: 'Vựa B1',
-          name: 'Vựa Phế Liệu Minh Phát',
-          distanceKm: 2.4,
-          material: 'HDPE',
-          availableTons: 30,
-          maxTons: 40,
-          pricePerTonVnd: 14500000,
-          verifiedStatus: 2,
-          redFlags: 0,
-          dispatchDate: '16/11/2026',
-          bankName: 'Vietcombank (VCB)',
-          accountNo: '1029384756',
-          taxId: '3603829104',
-          gps: '10.9512° N, 106.8290° E',
-          mapX: 165,
-          mapY: 112,
-          thumb: PHOTOS.bales,
-          photos: [
-            { url: PHOTOS.bales, label: 'Kiện HDPE ép sạch #1', time: '09:41 • 15/11' },
-            { url: PHOTOS.petBales, label: 'Bãi kiện ép chuẩn #2', time: '09:42 • 15/11' },
-            { url: PHOTOS.truck, label: 'Xe tải nhận hàng #3', time: '09:43 • 15/11' },
-            { url: PHOTOS.warehouse, label: 'Khu vực cân xuất #4', time: '09:44 • 15/11' }
-          ]
-        },
-        {
-          id: 'B2',
-          code: 'Vựa B2',
-          name: 'Cơ Sở Tái Chế Hòa Bình',
-          distanceKm: 4.8,
-          material: 'HDPE',
-          availableTons: 25,
-          maxTons: 35,
-          pricePerTonVnd: 14200000,
-          verifiedStatus: 2,
-          redFlags: 0,
-          dispatchDate: '17/11/2026',
-          bankName: 'Techcombank (TCB)',
-          accountNo: '19034829102',
-          taxId: '3603948122',
-          gps: '10.9310° N, 106.8415° E',
-          mapX: 252,
-          mapY: 185,
-          thumb: PHOTOS.sorted,
-          photos: [
-            { url: PHOTOS.sorted, label: 'HDPE xay mảnh #1', time: '08:15 • 15/11' },
-            { url: PHOTOS.industrial, label: 'Dây chuyền rửa #2', time: '08:18 • 15/11' },
-            { url: PHOTOS.petSorted, label: 'Khu phân loại đầu vào #3', time: '08:19 • 15/11' },
-            { url: PHOTOS.logistics, label: 'Kho thành phẩm #4', time: '08:20 • 15/11' }
-          ]
-        },
-        {
-          id: 'B3',
-          code: 'Vựa B3',
-          name: 'Điểm Thu Gom Thành Công',
-          distanceKm: 11.5,
-          material: 'PP',
-          availableTons: 40,
-          maxTons: 50,
-          pricePerTonVnd: 12800000,
-          verifiedStatus: 1,
-          redFlags: 1,
-          dispatchDate: '19/11/2026',
-          bankName: 'BIDV',
-          accountNo: '650100029384',
-          taxId: '3603112098',
-          gps: '10.9120° N, 106.7920° E',
-          mapX: 108,
-          mapY: 222,
-          thumb: PHOTOS.recycling,
-          photos: [
-            { url: PHOTOS.recycling, label: 'Nhựa PP thô #1', time: '14:10 • 14/11' },
-            { url: PHOTOS.petStacked, label: 'Kiện hàng lưu kho #2', time: '14:12 • 14/11' },
-            { url: PHOTOS.truck, label: 'Bãi bốc xếp xe tải #3', time: '14:14 • 14/11' },
-            { url: PHOTOS.warehouse, label: 'Bãi tập kết #4', time: '14:15 • 14/11' }
-          ]
-        },
-        {
-          id: 'B4',
-          code: 'Vựa B4',
-          name: 'Tổng Kho Nhựa Đồng Nai',
-          distanceKm: 18.0,
-          material: 'HDPE/PP',
-          availableTons: 50,
-          maxTons: 60,
-          pricePerTonVnd: 14800000,
-          verifiedStatus: 2,
-          redFlags: 0,
-          dispatchDate: '18/11/2026',
-          bankName: 'ACB',
-          accountNo: '88291039',
-          taxId: '3603774910',
-          gps: '10.9850° N, 106.8680° E',
-          mapX: 294,
-          mapY: 88,
-          thumb: PHOTOS.warehouse,
-          photos: [
-            { url: PHOTOS.warehouse, label: 'Tổng kho lưu trữ #1', time: '11:05 • 15/11' },
-            { url: PHOTOS.petYard, label: 'Bãi kiện ngoài trời #2', time: '11:08 • 15/11' },
-            { url: PHOTOS.workshop, label: 'Khu vực ép kiện #3', time: '11:10 • 15/11' },
-            { url: PHOTOS.industrial, label: 'Khu bốc xếp xe tải #4', time: '11:12 • 15/11' }
-          ]
-        }
-      ],
-
-      batches: [
-        {
-          id: 'BATCH-HDPE-01',
-          yardId: 'B1',
-          yardName: 'Vựa Phế Liệu Minh Phát',
-          thumb: PHOTOS.bales,
-          material: 'HDPE',
-          tons: 25,
-          amountVnd: 362500000,
-          status: 'paid',
-          alertTag: '50%',
-          createdAt: '10/11/2026 14:20',
-          invoiceSerial: '1C26TAA-000184',
-          taxId: '3603829104',
-          bankName: 'Vietcombank (VCB)',
-          accountNo: '1029384756'
-        },
-        {
-          id: 'BATCH-HDPE-02',
-          yardId: 'B2',
-          yardName: 'Cơ Sở Tái Chế Hòa Bình',
-          thumb: PHOTOS.sorted,
-          material: 'HDPE',
-          tons: 25,
-          amountVnd: 355000000,
-          status: 'pending',
-          alertTag: '80%',
-          createdAt: '15/11/2026 09:45',
-          invoiceSerial: '1C26TAA-000189',
-          taxId: '3603948122',
-          bankName: 'Techcombank (TCB)',
-          accountNo: '19034829102'
-        }
-      ],
-
-      listings: [
-        {
-          id: 'LST-01',
-          type: 'sell',
-          title: 'Bán 30 tấn HDPE xay sạch (độ ẩm < 2%, ép kiện chuẩn)',
-          material: 'HDPE',
-          tons: 30,
-          priceVnd: 14500000,
-          province: 'Đồng Nai',
-          thumb: PHOTOS.bales,
-          createdAt: '14/11/2026'
-        },
-        {
-          id: 'LST-02',
-          type: 'buy',
-          title: 'Cần mua gom 50 tấn nhựa PP mảnh cho kỳ giao Đợt 2',
-          material: 'PP',
-          tons: 50,
-          priceVnd: 13200000,
-          province: 'Bình Dương',
-          thumb: PHOTOS.sorted,
-          createdAt: '15/11/2026'
-        }
-      ],
-
-      notifications: [
-        {
-          id: 'N1',
-          type: 'order',
-          title: 'Mở kỳ gom mới #ORD-100 từ Nhà máy VinaPolymer',
-          desc: 'Tổng sản lượng 100 tấn HDPE/PP. Đã mở đăng ký chia 3 đợt giao gối đầu.',
-          time: '10 phút trước',
-          read: false
-        },
-        {
-          id: 'N2',
-          type: 'payment',
-          title: 'Tiền vào qua SePay: +362.500.000 ₫',
-          desc: 'Tự động khớp đối soát 4-way cho lô #BATCH-HDPE-01 và đã phát hành HĐĐT.',
-          time: '1 giờ trước',
-          read: false
-        },
-        {
-          id: 'N3',
-          type: 'deadline',
-          title: 'Cảnh báo hạn giao 80% — Lô #BATCH-HDPE-02',
-          desc: 'Vựa Hòa Bình đã xác nhận phiếu cân 25 tấn. Vui lòng quét VietQR thanh toán.',
-          time: '3 giờ trước',
-          read: false
-        },
-        {
-          id: 'N4',
-          type: 'kcs',
-          title: 'Cập nhật kết quả KCS chất lượng từ Nhà máy',
-          desc: 'Đợt giao #1 đạt kiểm tra màu sắc, kích thước và độ chìm, không bị trừ tỷ lệ hao hụt.',
-          time: 'Hôm qua',
-          read: true
-        }
-      ]
+      yards: [],
+      batches: [],
+      listings: [],
+      notifications: []
     };
 
     // ==================== HELPERS ====================
@@ -1394,17 +1199,6 @@
     }
 
     // ==================== VIEW SWITCHING ====================
-    const DEMO_SNAPSHOT = {
-      user: JSON.parse(JSON.stringify(state.user)),
-      yards: JSON.parse(JSON.stringify(state.yards)),
-      batches: JSON.parse(JSON.stringify(state.batches)),
-      listings: JSON.parse(JSON.stringify(state.listings)),
-      notifications: JSON.parse(JSON.stringify(state.notifications)),
-      collectedTons: state.collectedTons,
-      factoryTargetTons: state.factoryTargetTons,
-      splitTonnage: state.splitTonnage
-    };
-
     function clearAuthForm(presetRole = null) {
       state.authForm = {
         role: presetRole || 'WORKSHOP',
@@ -1423,16 +1217,20 @@
       if (typeof stopQcCamera === 'function') stopQcCamera();
       if (typeof stopGpsWatch === 'function') stopGpsWatch();
       const p = (userData && userData.phone) || state.authForm.phone || '';
-      state.isDemoSession = false;
+      const phones = (userData && Array.isArray(userData.phones) && userData.phones.length)
+        ? userData.phones.slice()
+        : (p ? [p] : []);
       state.user = {
         displayName: (userData && (userData.name || userData.email)) || state.authForm.name || '',
         role: (userData && userData.role) || state.authForm.role || 'WORKSHOP',
-        taxId: state.authForm.taxId || '',
-        province: '',
-        address: '',
-        primaryPhone: p,
-        phones: p ? [p] : [],
+        taxId: (userData && userData.tax_id) || state.authForm.taxId || '',
+        province: (userData && userData.province) || '',
+        address: (userData && userData.address) || '',
+        primaryPhone: p || phones[0] || '',
+        phones,
         email: (userData && userData.email) || state.authForm.email || '',
+        lat: (userData && userData.lat != null) ? userData.lat : null,
+        lng: (userData && userData.lng != null) ? userData.lng : null,
         inviteCode: '',
         plan: (userData && userData.plan_type) || 'FREE',
         isVerified: !!(userData && userData.is_verified)
@@ -1453,7 +1251,9 @@
       state.adminUsers = [];
       state.adminOrgs = [];
       state.adminLoaded = false;
-      state.geo = null;
+      state.geo = (userData && userData.lat != null && userData.lng != null)
+        ? { lat: userData.lat, lng: userData.lng, accuracy: 25, updatedAt: Date.now(), live: true, address: userData.address || '' }
+        : null;
       state.qcRecords = [];
       state.qcRecordsLoaded = false;
       state.creditMonth = 0;
@@ -1500,24 +1300,6 @@
       document.getElementById('landingMobileMenu').classList.toggle('hidden');
     }
 
-    function enterDemoApp() {
-      clearInterval(state.otpTimer);
-      state.isDemoSession = true;
-      state.user = JSON.parse(JSON.stringify(DEMO_SNAPSHOT.user));
-      state.yards = JSON.parse(JSON.stringify(DEMO_SNAPSHOT.yards));
-      state.batches = JSON.parse(JSON.stringify(DEMO_SNAPSHOT.batches));
-      state.listings = JSON.parse(JSON.stringify(DEMO_SNAPSHOT.listings));
-      state.notifications = JSON.parse(JSON.stringify(DEMO_SNAPSHOT.notifications));
-      state.collectedTons = DEMO_SNAPSHOT.collectedTons;
-      state.factoryTargetTons = DEMO_SNAPSHOT.factoryTargetTons;
-      state.splitTonnage = DEMO_SNAPSHOT.splitTonnage;
-      state.selectedYardId = state.yards[0] ? state.yards[0].id : null;
-      switchTopView('app');
-      syncAppChrome();
-      navigateTo('home');
-      showToast('Đã vào bảng điều hành Demo — Xưởng Gom A');
-    }
-
     function logoutToLanding() {
       localStorage.removeItem('pc_access_token');
       state.apiTestResult = null;
@@ -1550,16 +1332,6 @@
       renderAuthCard();
     }
 
-    function quickFillTaxAuth() {
-      const nameEl = document.getElementById('regName');
-      const taxEl = document.getElementById('regTax');
-      if (taxEl) taxEl.value = '3603829104';
-      if (nameEl) nameEl.value = 'Công ty TNHH Tái Chế Nhựa Minh Tâm';
-      state.authForm.taxId = '3603829104';
-      state.authForm.name = 'Công ty TNHH Tái Chế Nhựa Minh Tâm';
-      showToast('Đã tự động điền thông tin từ MST 3603829104');
-    }
-
     function startOtpTimer() {
       clearInterval(state.otpTimer);
       state.authForm.countdown = 900;
@@ -1578,17 +1350,87 @@
       }, 1000);
     }
 
+    async function loadUserAppData() {
+      const token = localStorage.getItem('pc_access_token');
+      if (!token) return;
+      try {
+        const [lRes, bRes, qRes, yRes] = await Promise.allSettled([
+          apiFetch('/listings?scope=mine', { method: 'GET' }),
+          apiFetch('/batches', { method: 'GET' }),
+          apiFetch('/qc/records?limit=30', { method: 'GET' }),
+          apiFetch('/yards', { method: 'GET' })
+        ]);
+        if (lRes.status === 'fulfilled' && lRes.value.ok && Array.isArray(lRes.value.data)) {
+          state.listings = lRes.value.data.map(normalizeListing);
+        }
+        if (bRes.status === 'fulfilled' && bRes.value.ok && Array.isArray(bRes.value.data)) {
+          state.batches = bRes.value.data.map(normalizeBatch);
+          state.collectedTons = state.batches.filter(x => x.status === 'paid').reduce((s, x) => s + (x.tons || 0), 0);
+        }
+        if (qRes.status === 'fulfilled' && qRes.value.ok && Array.isArray(qRes.value.data)) {
+          state.qcRecords = qRes.value.data;
+          state.qcRecordsLoaded = true;
+        }
+        if (yRes.status === 'fulfilled' && yRes.value.ok && Array.isArray(yRes.value.data)) {
+          const refLat = (state.geo && state.geo.live) ? state.geo.lat : state.user.lat;
+          const refLng = (state.geo && state.geo.live) ? state.geo.lng : state.user.lng;
+          state.yards = yRes.value.data.map((y, idx) => {
+            const hasLL = y.lat != null && y.lng != null;
+            const dist = (hasLL && refLat != null && refLng != null)
+              ? Math.max(0.1, Number(haversineKm(refLat, refLng, y.lat, y.lng).toFixed(1)))
+              : 5.0;
+            return {
+              id: y.id || y.code || String(idx + 1),
+              code: y.code || ('ĐV-' + (idx + 1)),
+              name: y.name || 'Đối tác chưa đặt tên',
+              role: y.role || 'DEPOT',
+              province: y.province || '',
+              address: y.address || '',
+              phone: y.phone || '',
+              taxId: y.tax_id || '',
+              lat: y.lat ?? null,
+              lng: y.lng ?? null,
+              gps: hasLL ? `${Number(y.lat).toFixed(4)}° N, ${Number(y.lng).toFixed(4)}° E` : 'Chưa cập nhật GPS',
+              distanceKm: dist,
+              material: 'HDPE/PP',
+              availableTons: 20,
+              maxTons: 40,
+              pricePerTonVnd: 14000000,
+              verifiedStatus: 2,
+              redFlags: 0,
+              dispatchDate: 'Theo lịch hẹn',
+              bankName: '',
+              accountNo: '',
+              mapX: 80 + ((idx * 67) % 200),
+              mapY: 60 + ((idx * 53) % 175),
+              thumb: PHOTOS.bales,
+              photos: []
+            };
+          });
+          if (!state.selectedYardId && state.yards[0]) state.selectedYardId = state.yards[0].id;
+        }
+        syncAppChrome();
+        if (state.view === 'app') renderAppScreen();
+      } catch (_) {}
+    }
+
     function applyLoggedInSession(data, fallbackMsg) {
+      const regTaxId = (state.authForm && state.authForm.taxId) ? state.authForm.taxId.trim() : '';
       state.backendOnline = true;
       updateBackendBadges();
       localStorage.setItem('pc_access_token', data.access_token);
       resetUserDataToClean(data.user || null);
+      if (regTaxId && !state.user.taxId) {
+        state.user.taxId = regTaxId;
+        apiFetch('/me', { method: 'PATCH', body: JSON.stringify({ tax_id: regTaxId }) }).catch(() => {});
+      }
       clearAuthForm();
       clearInterval(state.otpTimer);
       stopWebOtpListener();
       switchTopView('app');
       syncAppChrome();
       navigateTo('home');
+      loadUserAppData();
       showToast(fallbackMsg || 'Đăng nhập thành công!');
     }
 
@@ -1629,9 +1471,7 @@
           if (res.ok) {
             state.backendOnline = true; updateBackendBadges();
             state.authForm.generatedOtp = (res.data && res.data.demo_code) ? String(res.data.demo_code) : '';
-            showToast(state.authForm.generatedOtp ? 'Đã tạo mã xác thực (chế độ thử)' : 'Đã gửi mã xác thực 6 số về email của bạn');
-          } else if (res.status === 404 || res.status === 405) {
-            throw new Error('Backend chưa sẵn sàng');
+            showToast(state.authForm.generatedOtp ? 'Đã tạo mã xác thực (chưa bật SMTP Gmail)' : 'Đã gửi mã xác thực 6 số về email của bạn');
           } else {
             showToast((res.data && typeof res.data.detail === 'string') ? res.data.detail : 'Không thể đăng ký (HTTP ' + res.status + ')', 'error');
             return;
@@ -1639,8 +1479,8 @@
         } catch (e) {
           state.backendOnline = false;
           updateBackendBadges();
-          state.authForm.generatedOtp = String(Math.floor(100000 + Math.random() * 900000));
-          showToast('Chưa bật Backend — đang dùng mã xác thực chế độ Demo', 'error');
+          showToast('Không kết nối được máy chủ backend', 'error');
+          return;
         }
         startOtpTimer();
       } else {
@@ -1661,17 +1501,15 @@
         if (res.ok) {
           state.backendOnline = true; updateBackendBadges();
           state.authForm.generatedOtp = (res.data && res.data.demo_code) ? String(res.data.demo_code) : '';
-          showToast(state.authForm.generatedOtp ? 'Đã tạo lại mã xác thực (chế độ thử)' : 'Đã gửi lại mã xác thực tới email');
+          showToast(state.authForm.generatedOtp ? 'Đã tạo lại mã xác thực (chưa bật SMTP Gmail)' : 'Đã gửi lại mã xác thực tới email');
           startOtpTimer();
           renderAuthCard();
         } else {
           showToast((res.data && typeof res.data.detail === 'string') ? res.data.detail : 'Không gửi lại được mã', 'error');
         }
       } catch (e) {
-        state.authForm.generatedOtp = String(Math.floor(100000 + Math.random() * 900000));
-        showToast('Chế độ Demo: đã tạo lại mã mẫu');
-        startOtpTimer();
-        renderAuthCard();
+        state.backendOnline = false; updateBackendBadges();
+        showToast('Không kết nối được máy chủ backend', 'error');
       }
     }
 
@@ -1699,18 +1537,11 @@
           await resendEmailCode();
           return;
         }
-        if (res.status === 404 || res.status === 405) {
-          throw new Error('Backend chưa sẵn sàng');
-        }
         showToast((res.data && typeof res.data.detail === 'string') ? res.data.detail : 'Email hoặc mật khẩu không đúng', 'error');
-        return;
       } catch (e) {
         state.backendOnline = false;
         updateBackendBadges();
-        switchTopView('app');
-        syncAppChrome();
-        navigateTo('home');
-        showToast(`Đăng nhập chế độ Demo! Chào mừng ${state.authForm.email}`);
+        showToast('Không kết nối được máy chủ backend', 'error');
       }
     }
 
@@ -1739,7 +1570,7 @@
         if (res.ok) {
           state.backendOnline = true; updateBackendBadges();
           state.authForm.generatedOtp = (res.data && res.data.demo_code) ? String(res.data.demo_code) : '';
-          showToast(state.authForm.generatedOtp ? 'Đã tạo mã đặt lại (chế độ thử)' : 'Đã gửi mã đặt lại mật khẩu về Email của bạn');
+          showToast(state.authForm.generatedOtp ? 'Đã tạo mã đặt lại (chưa bật SMTP Gmail)' : 'Đã gửi mã đặt lại mật khẩu về Email của bạn');
           state.authStep = 5;
           startOtpTimer();
           renderAuthCard();
@@ -1747,7 +1578,7 @@
         }
         showToast((res.data && typeof res.data.detail === 'string') ? res.data.detail : 'Không gửi được mã đặt lại', 'error');
       } catch (e) {
-        showToast('Chưa kết nối được Backend — không thể gửi mã đặt lại mật khẩu', 'error');
+        showToast('Không kết nối được máy chủ backend', 'error');
       }
     }
 
@@ -1849,7 +1680,6 @@
         return;
       }
 
-      // Xác thực email với FastAPI
       try {
         const res = await apiFetch('/auth/verify-email', {
           method: 'POST',
@@ -1864,39 +1694,15 @@
           return;
         }
 
-        // Lỗi nghiệp vụ từ FastAPI (400/401/422/429) -> báo lỗi và chặn vào app
-        if (res.status >= 400 && res.status !== 404 && res.status !== 405) {
-          const msg = (res.data && res.data.detail)
-            ? (typeof res.data.detail === 'string' ? res.data.detail : JSON.stringify(res.data.detail))
-            : 'Mã xác thực không đúng hoặc đã hết hạn';
-          showToast(msg, 'error');
-          return;
-        }
+        const msg = (res.data && res.data.detail)
+          ? (typeof res.data.detail === 'string' ? res.data.detail : JSON.stringify(res.data.detail))
+          : 'Mã xác thực không đúng hoặc đã hết hạn';
+        showToast(msg, 'error');
       } catch (e) {
-        // Không kết nối được Backend -> fallback chế độ Demo
         state.backendOnline = false;
         updateBackendBadges();
+        showToast('Không kết nối được máy chủ backend', 'error');
       }
-
-      // Fallback xác thực Demo offline
-      if (entered !== state.authForm.generatedOtp) {
-        showToast(`Mã OTP chưa đúng (Mã mẫu: ${state.authForm.generatedOtp})`, 'error');
-        return;
-      }
-      clearInterval(state.otpTimer);
-      if (state.authMode === 'register') {
-        state.user.displayName = state.authForm.name;
-        state.user.role = state.authForm.role;
-        if (state.authForm.taxId) state.user.taxId = state.authForm.taxId;
-        if (state.authForm.phone) {
-          state.user.primaryPhone = state.authForm.phone;
-          if (!state.user.phones.includes(state.authForm.phone)) state.user.phones.unshift(state.authForm.phone);
-        }
-      }
-      switchTopView('app');
-      syncAppChrome();
-      navigateTo('home');
-      showToast(`Xác thực thành công (Demo)! Chào mừng ${state.user.displayName}`);
     }
 
     function renderAuthCard() {
@@ -1943,8 +1749,8 @@
 
             ${state.authForm.generatedOtp ? `<div class="p-4 rounded-2xl bg-canvas border border-line space-y-2.5">
               <div class="flex items-center justify-between text-[11px]">
-                <span class="font-bold text-ink-900 flex items-center gap-1.5"><i data-lucide="mail" class="w-3.5 h-3.5 text-brand-700"></i> Hộp thư Email mô phỏng (Chế độ thử)</span>
-                <span class="text-brand-600 font-semibold">Vừa xong</span>
+                <span class="font-bold text-ink-900 flex items-center gap-1.5"><i data-lucide="mail" class="w-3.5 h-3.5 text-brand-700"></i> Mã xác thực (chưa bật SMTP Gmail)</span>
+                <span class="text-brand-600 font-semibold">Từ máy chủ</span>
               </div>
               <div class="flex items-center justify-between bg-white px-3.5 py-2.5 rounded-xl border border-line">
                 <span class="text-xs text-ink-600">Mã xác thực PLASTCONNECT:</span>
@@ -1993,7 +1799,7 @@
               <input id="resetNewPassword" type="password" onkeydown="if(event.key==='Enter')submitResetPassword()" class="w-full px-3.5 py-3 rounded-xl border border-line text-sm focus:outline-none focus:border-brand-700" placeholder="••••••" />
             </div>
             ${state.authForm.generatedOtp ? `<div class="p-3 rounded-xl bg-canvas border border-line text-xs flex items-center justify-between">
-              <span class="text-ink-600">Mã mẫu (chế độ thử):</span>
+              <span class="text-ink-600">Mã xác thực (chưa bật SMTP):</span>
               <span class="font-mono font-extrabold text-brand-700 tracking-widest">${state.authForm.generatedOtp}</span>
             </div>` : ''}
             <button onclick="submitResetPassword()" class="w-full py-3 rounded-xl bg-brand-700 hover:bg-brand-800 text-white font-bold text-sm transition">
@@ -2088,10 +1894,7 @@
             </div>
             <div>
               <label class="block text-xs font-semibold text-ink-600 mb-1">Mã số thuế (Không bắt buộc)</label>
-              <div class="flex gap-2">
-                <input id="regTax" type="text" value="${esc(state.authForm.taxId)}" class="flex-1 px-3.5 py-2.5 rounded-xl border border-line text-sm font-mono focus:outline-none focus:border-brand-700" />
-                <button type="button" onclick="quickFillTaxAuth()" class="px-3 py-2 rounded-xl bg-brand-50 text-brand-700 text-xs font-bold hover:bg-brand-100 shrink-0">Tra MST</button>
-              </div>
+              <input id="regTax" type="text" value="${esc(state.authForm.taxId)}" class="w-full px-3.5 py-2.5 rounded-xl border border-line text-sm font-mono focus:outline-none focus:border-brand-700" placeholder="10–13 chữ số (nếu có)" />
             </div>
             <div class="grid grid-cols-3 gap-2.5 pt-2">
               <button onclick="goAuthStep(1)" class="py-3 rounded-xl border border-line text-xs font-bold text-ink-600">Quay lại</button>
@@ -2126,68 +1929,11 @@
       if (topBadge) { topBadge.textContent = unreadNotifs; topBadge.style.display = unreadNotifs > 0 ? 'flex' : 'none'; }
     }
 
-    function navigateTo(screen) {
-      state.screen = screen;
-      const titles = {
-        home: 'Tổng quan vận hành',
-        map: 'Bản đồ vựa vệ tinh',
-        detail: 'Chi tiết vựa & Tách đơn',
-        batches: 'Lô hàng & Thanh toán VietQR',
-        listings: 'Tin đăng của tôi',
-        profile: 'Hồ sơ đơn vị & MST',
-        ledger: 'Sổ cái đối soát & KYC'
-      };
-      document.getElementById('topBarTitle').textContent = titles[screen] || 'PLASTCONNECT';
-
-      const activeKey = screen === 'detail' ? 'map' : screen;
-      ['home', 'map', 'batches', 'listings', 'profile', 'ledger'].forEach(k => {
-        const el = document.getElementById(`side-${k}`);
-        if (!el) return;
-        if (k === activeKey) {
-          el.classList.add('bg-brand-50', 'text-brand-700', 'font-bold');
-          el.classList.remove('text-ink-600', 'hover:bg-canvas');
-        } else {
-          el.classList.remove('bg-brand-50', 'text-brand-700', 'font-bold');
-          el.classList.add('text-ink-600', 'hover:bg-canvas');
-        }
-      });
-
-      ['home', 'map', 'batches', 'listings', 'profile'].forEach(k => {
-        const el = document.getElementById(`mob-${k}`);
-        if (!el) return;
-        if (k === activeKey) {
-          el.classList.add('text-brand-700', 'bg-brand-50');
-          el.classList.remove('text-ink-400');
-        } else {
-          el.classList.remove('text-brand-700', 'bg-brand-50');
-          el.classList.add('text-ink-400');
-        }
-      });
-
-      renderAppScreen();
-      syncAppChrome();
-      window.scrollTo({ top: 0 });
-    }
-
-    function renderAppScreen() {
-      const el = document.getElementById('appMainContent');
-      switch (state.screen) {
-        case 'home': el.innerHTML = renderHome(); break;
-        case 'map': el.innerHTML = renderMap(); break;
-        case 'detail': el.innerHTML = renderYardDetail(); break;
-        case 'batches': el.innerHTML = renderBatches(); break;
-        case 'listings': el.innerHTML = renderListings(); break;
-        case 'profile': el.innerHTML = renderProfile(); break;
-        case 'ledger': el.innerHTML = renderLedger(); break;
-      }
-      lucide.createIcons();
-    }
-
     // ==================== SCREEN 1: HOME DASHBOARD ====================
     function renderHome() {
       const pct = state.factoryTargetTons > 0 ? Math.min(100, Math.round((state.collectedTons / state.factoryTargetTons) * 100)) : 0;
       const pendingCount = state.batches.filter(b => b.status === 'pending').length;
-      const isEmpty = !state.isDemoSession && state.factoryTargetTons === 0 && state.batches.length === 0;
+      const isEmpty = state.factoryTargetTons === 0 && state.batches.length === 0;
 
       if (isEmpty) {
         const gpsLive = !!(state.geo && state.geo.live);
@@ -2439,22 +2185,35 @@
         resolvedOnce = true;
         const prevAddr = (state.geo && state.geo.live && haversineKm(state.geo.lat, state.geo.lng, lat, lng) < 0.05) ? (state.geo.address || '') : '';
         state.geo = { lat, lng, accuracy: acc, updatedAt: pos.timestamp || Date.now(), live: true, address: prevAddr };
+        state.user.lat = lat;
+        state.user.lng = lng;
         state.yards.forEach(y => {
           const ll = yardLL(y);
-          y.distanceKm = Math.max(0.1, Number(haversineKm(lat, lng, ll.lat, ll.lng).toFixed(1)));
+          if (ll && Number.isFinite(ll.lat) && Number.isFinite(ll.lng)) {
+            y.distanceKm = Math.max(0.1, Number(haversineKm(lat, lng, ll.lat, ll.lng).toFixed(1)));
+          }
         });
         updateGpsOverlayText();
         if (state.screen === 'map' || state.screen === 'home') renderAppScreen();
         else if (state.screen === 'weigh' && !window._qcCamStream) renderAppScreen();
 
         const addr = await reverseGeocodeVi(lat, lng);
-        if (addr && state.geo && state.geo.lat === lat && state.geo.lng === lng) {
-          state.geo.address = addr;
-          updateGpsOverlayText();
-          const addrEl = document.getElementById('gpsAddressEl');
-          if (addrEl) addrEl.textContent = addr;
-          const qcAddrEl = document.getElementById('qcGpsAddrEl');
-          if (qcAddrEl) qcAddrEl.textContent = addr;
+        if (state.geo && state.geo.lat === lat && state.geo.lng === lng) {
+          if (addr) {
+            state.geo.address = addr;
+            if (!state.user.address) state.user.address = addr;
+            updateGpsOverlayText();
+            const addrEl = document.getElementById('gpsAddressEl');
+            if (addrEl) addrEl.textContent = addr;
+            const qcAddrEl = document.getElementById('qcGpsAddrEl');
+            if (qcAddrEl) qcAddrEl.textContent = addr;
+          }
+          if (localStorage.getItem('pc_access_token')) {
+            apiFetch('/me', {
+              method: 'PATCH',
+              body: JSON.stringify({ lat, lng, ...(addr ? { address: addr } : {}) })
+            }).catch(() => {});
+          }
         }
         if (finalToast && !silent) {
           showToast(acc > 100 ? `Đã lấy GPS (tín hiệu yếu ±${acc} m — hãy ra ngoài trời)` : `Đã khóa GPS chuẩn (±${acc} m)`);
@@ -2562,8 +2321,8 @@
                 <circle cx="180" cy="150" r="7" fill="#2F7352" stroke="#FFFFFF" stroke-width="2.5" />
 
                 <g transform="translate(180, 169)">
-                  <rect x="-42" y="-8" width="84" height="16" rx="8" fill="#13231F" />
-                  <text x="0" y="3" text-anchor="middle" fill="#FFFFFF" font-size="8" font-weight="700">Xưởng Gom A</text>
+                  <rect x="-46" y="-8" width="92" height="16" rx="8" fill="#13231F" />
+                  <text x="0" y="3" text-anchor="middle" fill="#FFFFFF" font-size="8" font-weight="700">${esc((state.user.displayName || 'Vị trí của bạn').slice(0, 18))}</text>
                 </g>
 
                 ${state.yards.map(y => {
@@ -2641,36 +2400,51 @@
       renderAppScreen();
     }
 
-    function createSubOrder() {
+    async function createSubOrder() {
       const y = state.yards.find(x => x.id === state.selectedYardId) || state.yards[0];
-      const num = String(state.batches.length + 1).padStart(2, '0');
-      const code = `BATCH-${y.material.split('/')[0]}-${num}`;
-      state.batches.unshift({
-        id: code,
-        yardId: y.id,
+      if (!y) {
+        showToast('Chưa có vựa vệ tinh nào được chọn', 'error');
+        return;
+      }
+      const tons = Math.max(1, Number(state.splitTonnage || 1));
+      const payload = {
         yardName: y.name,
-        thumb: y.thumb,
-        material: y.material,
-        tons: state.splitTonnage,
-        amountVnd: state.splitTonnage * y.pricePerTonVnd,
-        status: 'pending',
-        alertTag: '80%',
-        createdAt: 'Vừa tạo',
-        invoiceSerial: `1C26TAA-00019${state.batches.length}`,
-        taxId: y.taxId,
-        bankName: y.bankName,
-        accountNo: y.accountNo
-      });
-      showToast(`Đã tạo lô con #${code} (${state.splitTonnage} tấn)`);
-      navigateTo('batches');
+        material: y.material || 'HDPE',
+        tons,
+        amountVnd: tons * (y.pricePerTonVnd || 14000000),
+        taxId: y.taxId || '',
+        bankName: y.bankName || '',
+        accountNo: y.accountNo || '',
+        thumb: y.thumb || PHOTOS.bales
+      };
+      try {
+        const res = await apiFetch('/batches', { method: 'POST', body: JSON.stringify(payload) });
+        if (res.ok && res.data) {
+          const nb = normalizeBatch(res.data);
+          state.batches.unshift(nb);
+          showToast(`Đã tạo lô con #${nb.id} (${nb.tons} tấn)`);
+          navigateTo('batches');
+          return;
+        }
+        showToast('Không tạo được lô con', 'error');
+      } catch (_) {
+        showToast('Chưa kết nối được máy chủ backend', 'error');
+      }
     }
 
     function renderYardDetail() {
       const y = state.yards.find(x => x.id === state.selectedYardId) || state.yards[0];
-      const capPct = Math.round((y.availableTons / y.maxTons) * 100);
-      const nextCode = `#BATCH-${y.material.split('/')[0]}-${String(state.batches.length + 1).padStart(2, '0')}`;
-      const totalVnd = state.splitTonnage * y.pricePerTonVnd;
-      const presets = [15, 25, 30, 50].filter(v => v <= y.availableTons);
+      if (!y) {
+        return `<div class="bg-white rounded-2xl p-8 border border-line text-center space-y-3 fade-in">
+          <div class="text-sm font-bold text-ink-900">Chưa có dữ liệu vựa vệ tinh</div>
+          <p class="text-xs text-ink-600">Hệ thống chỉ hiển thị các đơn vị đã đăng ký thật trên database.</p>
+          <button onclick="navigateTo('map')" class="px-4 py-2 rounded-xl bg-brand-700 text-white text-xs font-bold">Quay lại Bản đồ</button>
+        </div>`;
+      }
+      const capPct = y.maxTons > 0 ? Math.round((y.availableTons / y.maxTons) * 100) : 0;
+      const nextCode = `#BATCH-${(y.material || 'HDPE').split('/')[0]}-${String(state.batches.length + 1).padStart(2, '0')}`;
+      const totalVnd = (state.splitTonnage || 1) * (y.pricePerTonVnd || 0);
+      const presets = [15, 25, 30, 50].filter(v => v <= (y.availableTons || 50));
 
       return `
         <div class="space-y-5 fade-in">
@@ -2834,15 +2608,28 @@
       lucide.createIcons();
     }
 
-    function simulateQrPay(batchId) {
+    async function simulateQrPay(batchId) {
       const b = state.batches.find(x => x.id === batchId);
       if (!b) return;
+      try {
+        const res = await apiFetch(`/batches/${encodeURIComponent(b.id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ status: 'paid' })
+        });
+        if (!res.ok) {
+          showToast('Không cập nhật được trạng thái thanh toán', 'error');
+          return;
+        }
+      } catch (_) {
+        showToast('Chưa kết nối được máy chủ backend', 'error');
+        return;
+      }
       b.status = 'paid';
-      state.collectedTons = Math.min(state.factoryTargetTons, state.collectedTons + b.tons);
+      state.collectedTons = Math.min(state.factoryTargetTons || b.tons, state.collectedTons + b.tons);
       state.notifications.unshift({
         id: 'N' + Date.now(),
         type: 'payment',
-        title: `Tiền vào SePay #${b.id}: ${formatVND(b.amountVnd)}`,
+        title: `Tiền vào #${b.id}: ${formatVND(b.amountVnd)}`,
         desc: `Đã đối soát tự động cho ${b.yardName} và phát hành HĐĐT ${b.invoiceSerial}.`,
         time: 'Vừa xong',
         read: false
@@ -2851,7 +2638,7 @@
       lucide.createIcons();
       syncAppChrome();
       renderAppScreen();
-      showToast('Đã thanh toán & phát hành Hóa đơn điện tử!');
+      showToast('Đã thanh toán & lưu trạng thái vào database!');
     }
 
     function renderInvoiceHTML(b) {
@@ -2956,31 +2743,85 @@
       openListingModal();
     }
 
+    function normalizeListing(l) {
+      return {
+        id: String(l.id),
+        type: l.type || 'sell',
+        material: l.material || 'HDPE',
+        title: l.title || '',
+        tons: Number(l.tons || 0),
+        priceVnd: Number(l.priceVnd ?? l.price_vnd ?? 0),
+        province: l.province || state.user.province || '',
+        thumb: l.thumb || PHOTOS.bales,
+        createdAt: l.createdAt || (l.created_at ? new Date(l.created_at).toLocaleDateString('vi-VN') : 'Vừa đăng')
+      };
+    }
+
+    function normalizeBatch(b) {
+      return {
+        id: b.id || b.batch_code || ('BATCH-' + Date.now()),
+        yardId: b.yardId || b.yard_id || '',
+        yardName: b.yardName || b.yard_name || '',
+        thumb: b.thumb || PHOTOS.bales,
+        material: b.material || 'HDPE',
+        tons: Number(b.tons || 0),
+        amountVnd: Number(b.amountVnd ?? b.amount_vnd ?? 0),
+        status: b.status || 'pending',
+        alertTag: b.alertTag || b.alert_tag || '80%',
+        createdAt: b.createdAt || (b.created_at ? new Date(b.created_at).toLocaleString('vi-VN') : 'Vừa tạo'),
+        invoiceSerial: b.invoiceSerial || b.invoice_serial || '',
+        taxId: b.taxId || b.tax_id || '',
+        bankName: b.bankName || b.bank_name || '',
+        accountNo: b.accountNo || b.account_no || ''
+      };
+    }
+
     function closeListingModal() { document.getElementById('listingModal').classList.add('hidden'); }
 
-    function submitListing(e) {
+    async function submitListing(e) {
       e.preventDefault();
-      state.listings.unshift({
-        id: 'LST-' + String(Date.now()).slice(-3),
+      const payload = {
         type: document.getElementById('lstType').value,
         material: document.getElementById('lstMaterial').value,
         title: document.getElementById('lstTitle').value.trim(),
-        tons: parseInt(document.getElementById('lstTons').value, 10),
-        priceVnd: parseInt(document.getElementById('lstPrice').value, 10),
-        province: state.user.province,
-        thumb: state.selectedListingPhoto,
-        createdAt: 'Vừa đăng'
-      });
-      closeListingModal();
-      document.getElementById('lstTitle').value = '';
-      renderAppScreen();
-      showToast('Đã đăng tin thành công!');
+        tons: parseInt(document.getElementById('lstTons').value, 10) || 1,
+        priceVnd: parseInt(document.getElementById('lstPrice').value, 10) || 0,
+        province: state.user.province || '',
+        thumb: state.selectedListingPhoto || PHOTOS.bales
+      };
+      if (!payload.title) {
+        showToast('Vui lòng nhập tiêu đề tin đăng', 'error');
+        return;
+      }
+      try {
+        const res = await apiFetch('/listings', { method: 'POST', body: JSON.stringify(payload) });
+        if (res.ok && res.data) {
+          state.listings.unshift(normalizeListing(res.data));
+          closeListingModal();
+          document.getElementById('lstTitle').value = '';
+          renderAppScreen();
+          showToast('Đã đăng tin & lưu vào database!');
+          return;
+        }
+        showToast((res.data && res.data.detail) ? String(res.data.detail) : `Không lưu được tin (HTTP ${res.status})`, 'error');
+      } catch (_) {
+        showToast('Chưa kết nối được máy chủ backend để lưu tin', 'error');
+      }
     }
 
-    function deleteListing(id) {
-      state.listings = state.listings.filter(x => x.id !== id);
-      renderAppScreen();
-      showToast('Đã xóa tin đăng');
+    async function deleteListing(id) {
+      try {
+        const res = await apiFetch(`/listings/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        if (res.ok || res.status === 404) {
+          state.listings = state.listings.filter(x => String(x.id) !== String(id));
+          renderAppScreen();
+          showToast('Đã xóa tin đăng');
+          return;
+        }
+        showToast('Không xóa được tin đăng', 'error');
+      } catch (_) {
+        showToast('Chưa kết nối được máy chủ backend', 'error');
+      }
     }
 
     function renderListings() {
@@ -2995,19 +2836,19 @@
             ${state.listings.length === 0 ? `<div class="md:col-span-2 bg-white rounded-2xl p-8 border border-line text-center text-sm text-ink-600">Chưa có tin đăng nào. Bấm <b>+ Đăng tin mới</b> để bắt đầu.</div>` : ''}
             ${state.listings.map(l => `
               <div class="bg-white rounded-2xl border border-line shadow-card overflow-hidden flex flex-col sm:flex-row">
-                <img src="${l.thumb}" alt="" class="w-full sm:w-36 h-40 sm:h-auto object-cover shrink-0" />
+                <img src="${esc(l.thumb)}" alt="" class="w-full sm:w-36 h-40 sm:h-auto object-cover shrink-0" />
                 <div class="p-4 flex-1 flex flex-col justify-between space-y-2.5">
                   <div>
                     <div class="flex items-center justify-between gap-2">
                       <span class="px-2 py-0.5 rounded text-[10px] font-bold ${l.type === 'sell' ? 'bg-brand-50 text-brand-700' : 'bg-amber-50 text-amber-800'}">${l.type === 'sell' ? 'Nguồn hàng bán' : 'Nhu cầu mua'}</span>
-                      <span class="font-mono text-xs font-bold text-ink-400">${l.tons}t ${l.material}</span>
+                      <span class="font-mono text-xs font-bold text-ink-400">${l.tons}t ${esc(l.material)}</span>
                     </div>
-                    <h3 class="text-sm font-bold text-ink-900 mt-1.5 leading-snug">${l.title}</h3>
+                    <h3 class="text-sm font-bold text-ink-900 mt-1.5 leading-snug">${esc(l.title)}</h3>
                     <div class="font-mono text-sm font-extrabold text-brand-700 mt-1">${formatVND(l.priceVnd)} <span class="font-sans text-[11px] font-normal text-ink-400">/ tấn</span></div>
                   </div>
                   <div class="flex items-center justify-between pt-2 border-t border-line text-xs text-ink-400">
-                    <span>${l.province} • ${l.createdAt}</span>
-                    <button onclick="deleteListing('${l.id}')" class="text-ink-400 hover:text-red-700"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                    <span>${esc(l.province || 'Chưa cập nhật')} • ${esc(l.createdAt)}</span>
+                    <button onclick="deleteListing('${esc(l.id)}')" class="text-ink-400 hover:text-red-700"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
                   </div>
                 </div>
               </div>
@@ -3025,31 +2866,72 @@
       if (preview) { preview.innerHTML = buildProfilePreviewHTML(); lucide.createIcons(); }
     }
 
-    function lookupMst() {
-      if (!state.user.taxId || state.user.taxId.length < 10) {
-        showToast('Vui lòng nhập MST hợp lệ (tối thiểu 10 số)', 'error');
-        return;
+    async function saveProfileToDb(silent = false) {
+      const token = localStorage.getItem('pc_access_token');
+      if (!token) {
+        if (!silent) showToast('Bạn cần đăng nhập để lưu hồ sơ', 'error');
+        return false;
       }
-      state.user.displayName = 'Công ty TNHH Tái Chế Nhựa Minh Tâm';
-      state.user.province = 'Đồng Nai';
-      syncAppChrome();
-      renderAppScreen();
-      showToast(`Tra cứu thành công MST ${state.user.taxId}!`);
+      const primaryPhone = state.user.phones[0] || state.user.primaryPhone || '';
+      state.user.primaryPhone = primaryPhone;
+      const body = {
+        name: (state.user.displayName || '').trim(),
+        phone: primaryPhone,
+        phones: state.user.phones || [],
+        tax_id: (state.user.taxId || '').trim(),
+        province: (state.user.province || '').trim(),
+        address: (state.user.address || '').trim(),
+        lat: (state.geo && state.geo.live) ? state.geo.lat : (state.user.lat ?? null),
+        lng: (state.geo && state.geo.live) ? state.geo.lng : (state.user.lng ?? null)
+      };
+      try {
+        const res = await apiFetch('/me', { method: 'PATCH', body: JSON.stringify(body) });
+        if (res.ok && res.data) {
+          state.user.displayName = res.data.name || state.user.displayName;
+          state.user.taxId = res.data.tax_id ?? state.user.taxId;
+          state.user.province = res.data.province ?? state.user.province;
+          state.user.address = res.data.address ?? state.user.address;
+          state.user.phones = Array.isArray(res.data.phones) ? res.data.phones : state.user.phones;
+          state.user.primaryPhone = res.data.phone || state.user.phones[0] || '';
+          syncAppChrome();
+          if (!silent) showToast('Đã lưu hồ sơ đơn vị lên database!');
+          return true;
+        }
+        if (!silent) showToast((res.data && res.data.detail) ? String(res.data.detail) : 'Không lưu được hồ sơ', 'error');
+      } catch (_) {
+        if (!silent) showToast('Chưa kết nối được máy chủ backend', 'error');
+      }
+      return false;
     }
 
-    function addPhone() {
+    function lookupMst() {
+      const mst = (state.user.taxId || '').replace(/\D/g, '');
+      if (mst.length < 10) {
+        showToast('Vui lòng nhập MST hợp lệ (10–13 chữ số)', 'error');
+        return;
+      }
+      state.user.taxId = mst;
+      saveProfileToDb(false);
+    }
+
+    async function addPhone() {
       const inp = document.getElementById('addPhoneInp');
       const val = inp ? inp.value.trim() : '';
       if (!val) return showToast('Vui lòng nhập số điện thoại', 'error');
       if (state.user.phones.length >= 5) return showToast('Tối đa 5 số điện thoại', 'error');
-      state.user.phones.push(val);
+      if (!state.user.phones.includes(val)) state.user.phones.push(val);
+      if (!state.user.primaryPhone) state.user.primaryPhone = val;
+      await saveProfileToDb(true);
       renderAppScreen();
-      showToast('Đã thêm số điện thoại');
+      showToast('Đã thêm số điện thoại & đồng bộ DB');
     }
 
-    function removePhone(idx) {
+    async function removePhone(idx) {
       state.user.phones.splice(idx, 1);
+      state.user.primaryPhone = state.user.phones[0] || '';
+      await saveProfileToDb(true);
       renderAppScreen();
+      showToast('Đã cập nhật sổ số điện thoại');
     }
 
     async function testBackendEndpoint(endpoint) {
@@ -3082,52 +2964,61 @@
           <div class="relative -mx-6 -mt-6 mb-4 h-28 rounded-t-2xl overflow-hidden bg-brand-900">
             <img src="${PHOTOS.warehouse}" alt="Kho xưởng đơn vị" class="w-full h-full object-cover opacity-65" onerror="this.style.display='none'" />
             <div class="absolute inset-0 bg-gradient-to-t from-brand-900/80 via-transparent to-transparent"></div>
-            <span class="absolute bottom-2.5 left-4 px-2 py-0.5 rounded bg-white/15 backdrop-blur-xs text-white text-[10px] font-semibold">Kho xưởng đã xác thực</span>
+            <span class="absolute bottom-2.5 left-4 px-2 py-0.5 rounded bg-white/15 backdrop-blur-xs text-white text-[10px] font-semibold">${state.user.isVerified ? 'Email đã xác thực' : 'Chưa xác thực'}</span>
           </div>
           <div class="flex items-center gap-3.5">
             <div class="w-14 h-14 rounded-full bg-brand-700 text-white font-extrabold text-lg flex items-center justify-center shrink-0">
-              ${getInitials(state.user.displayName)}
+              ${getInitials(state.user.displayName || state.user.email)}
             </div>
-            <div>
-              <h3 class="text-base font-extrabold text-ink-900">${state.user.displayName || 'Chưa đặt tên'}</h3>
-              <div class="text-xs text-brand-600 font-semibold mt-0.5">${getRoleLabel(state.user.role)} • VNeID L2</div>
+            <div class="min-w-0">
+              <h3 class="text-base font-extrabold text-ink-900 truncate">${esc(state.user.displayName || 'Chưa đặt tên')}</h3>
+              <div class="text-xs text-brand-600 font-semibold mt-0.5">${esc(getRoleLabel(state.user.role))}</div>
             </div>
           </div>
           <div class="pt-3 border-t border-line space-y-2 text-xs text-ink-600">
-            <div class="flex items-center gap-2"><i data-lucide="map-pin" class="w-4 h-4 text-ink-400"></i> ${state.user.province}</div>
-            <div class="flex items-center gap-2"><i data-lucide="file-badge" class="w-4 h-4 text-ink-400"></i> <span class="font-mono">MST: ${state.user.taxId}</span></div>
-            <div class="flex items-center gap-2"><i data-lucide="phone" class="w-4 h-4 text-ink-400"></i> <span class="font-mono">${state.user.primaryPhone}</span></div>
+            <div class="flex items-center gap-2"><i data-lucide="map-pin" class="w-4 h-4 text-ink-400"></i> ${esc(state.user.province || 'Chưa cập nhật tỉnh/thành')}</div>
+            ${state.user.address ? `<div class="flex items-center gap-2"><i data-lucide="navigation" class="w-4 h-4 text-ink-400"></i> <span class="truncate">${esc(state.user.address)}</span></div>` : ''}
+            <div class="flex items-center gap-2"><i data-lucide="file-badge" class="w-4 h-4 text-ink-400"></i> <span class="font-mono">MST: ${esc(state.user.taxId || 'Chưa cập nhật')}</span></div>
+            <div class="flex items-center gap-2"><i data-lucide="phone" class="w-4 h-4 text-ink-400"></i> <span class="font-mono">${esc(state.user.primaryPhone || 'Chưa có SĐT')}</span></div>
           </div>
         </div>
       `;
     }
 
     function renderProfile() {
-      const inviteUrl = `https://plastconnect.vn/invite/${state.user.inviteCode}`;
+      const inviteUrl = `${location.origin}/app/?ref=${encodeURIComponent(state.user.email || 'partner')}`;
+      const provinces = ['', 'Đồng Nai', 'Bình Dương', 'TP. Hồ Chí Minh', 'Long An', 'Bà Rịa - Vũng Tàu', 'Hà Nội', 'Hải Phòng', 'Đà Nẵng'];
       return `
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start fade-in">
           <!-- Left 8 cols: Form -->
           <div class="lg:col-span-8 space-y-5">
             <div class="bg-white rounded-2xl p-6 border border-line shadow-card space-y-4">
-              <h2 class="text-base font-bold text-ink-900">Thông tin hiển thị & Tra cứu MST</h2>
+              <div class="flex items-center justify-between gap-2">
+                <h2 class="text-base font-bold text-ink-900">Thông tin đơn vị & MST</h2>
+                <button type="button" onclick="saveProfileToDb(false)" class="px-4 py-2 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold">Lưu hồ sơ</button>
+              </div>
               <div>
-                <label class="block text-xs font-semibold text-ink-600 mb-1">Tên hiển thị</label>
-                <input type="text" value="${state.user.displayName}" oninput="updateProfile('displayName', this.value)" class="w-full px-3.5 py-2.5 rounded-xl border border-line text-sm focus:outline-none focus:border-brand-700" />
+                <label class="block text-xs font-semibold text-ink-600 mb-1">Tên đơn vị / Họ tên</label>
+                <input type="text" value="${esc(state.user.displayName)}" oninput="updateProfile('displayName', this.value)" class="w-full px-3.5 py-2.5 rounded-xl border border-line text-sm focus:outline-none focus:border-brand-700" placeholder="Nhập tên xưởng / nhà máy / vựa..." />
               </div>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label class="block text-xs font-semibold text-ink-600 mb-1">Mã số thuế</label>
                   <div class="flex gap-2">
-                    <input type="text" value="${state.user.taxId}" oninput="updateProfile('taxId', this.value)" class="flex-1 px-3.5 py-2.5 rounded-xl border border-line text-sm font-mono focus:outline-none focus:border-brand-700" />
-                    <button onclick="lookupMst()" class="px-3.5 py-2 rounded-xl bg-brand-50 text-brand-700 text-xs font-bold hover:bg-brand-100 shrink-0">Tra cứu MST</button>
+                    <input type="text" value="${esc(state.user.taxId)}" oninput="updateProfile('taxId', this.value)" class="flex-1 px-3.5 py-2.5 rounded-xl border border-line text-sm font-mono focus:outline-none focus:border-brand-700" placeholder="10–13 chữ số" />
+                    <button type="button" onclick="lookupMst()" class="px-3.5 py-2 rounded-xl bg-brand-50 text-brand-700 text-xs font-bold hover:bg-brand-100 shrink-0">Lưu MST</button>
                   </div>
                 </div>
                 <div>
                   <label class="block text-xs font-semibold text-ink-600 mb-1">Tỉnh / Thành phố</label>
                   <select onchange="updateProfile('province', this.value)" class="w-full px-3.5 py-2.5 rounded-xl border border-line text-sm focus:outline-none focus:border-brand-700">
-                    ${['Đồng Nai', 'Bình Dương', 'TP. Hồ Chí Minh', 'Long An', 'Hà Nội'].map(p => `<option value="${p}" ${state.user.province === p ? 'selected' : ''}>${p}</option>`).join('')}
+                    ${provinces.map(p => `<option value="${p}" ${state.user.province === p ? 'selected' : ''}>${p || '-- Chọn tỉnh/thành --'}</option>`).join('')}
                   </select>
                 </div>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-ink-600 mb-1">Địa chỉ kho / bãi thực tế</label>
+                <input type="text" value="${esc(state.user.address || '')}" oninput="updateProfile('address', this.value)" class="w-full px-3.5 py-2.5 rounded-xl border border-line text-sm focus:outline-none focus:border-brand-700" placeholder="Tự động điền khi bật GPS hoặc tự nhập địa chỉ..." />
               </div>
             </div>
 
@@ -3138,26 +3029,26 @@
                 <span class="font-mono text-xs font-bold text-brand-700">${state.user.phones.length}/5 số</span>
               </div>
               <div class="space-y-2">
-                ${state.user.phones.map((p, i) => `
+                ${state.user.phones.length === 0 ? '<div class="text-xs text-ink-400">Chưa có số điện thoại nào được lưu.</div>' : state.user.phones.map((p, i) => `
                   <div class="flex items-center justify-between px-3.5 py-2 rounded-xl bg-canvas border border-line text-xs">
-                    <span class="font-mono font-semibold text-ink-900">${p}</span>
-                    <button onclick="removePhone(${i})" class="text-ink-400 hover:text-red-700 font-semibold">Xóa</button>
+                    <span class="font-mono font-semibold text-ink-900">${esc(p)}</span>
+                    <button type="button" onclick="removePhone(${i})" class="text-ink-400 hover:text-red-700 font-semibold">Xóa</button>
                   </div>
                 `).join('')}
               </div>
               <div class="flex gap-2">
                 <input id="addPhoneInp" type="text" placeholder="Nhập thêm SĐT..." class="flex-1 px-3.5 py-2.5 rounded-xl border border-line text-sm focus:outline-none focus:border-brand-700" />
-                <button onclick="addPhone()" class="px-4 py-2.5 rounded-xl bg-brand-700 text-white text-xs font-bold">+ Thêm số</button>
+                <button type="button" onclick="addPhone()" class="px-4 py-2.5 rounded-xl bg-brand-700 text-white text-xs font-bold">+ Thêm số</button>
               </div>
             </div>
 
-            <!-- Link mời Zalo -->
+            <!-- Link mời đối tác -->
             <div class="bg-white rounded-2xl p-6 border border-line shadow-card space-y-3">
-              <h2 class="text-base font-bold text-ink-900">Link mời Zalo cho Vựa / CTV</h2>
-              <p class="text-xs text-ink-600">Gửi link này để Vựa vệ tinh đăng nhập OTP và tự động liên kết với Xưởng của bạn.</p>
+              <h2 class="text-base font-bold text-ink-900">Link mời đối tác / Vựa vệ tinh</h2>
+              <p class="text-xs text-ink-600">Gửi link này để đối tác đăng ký tài khoản trên hệ thống.</p>
               <div class="flex flex-col sm:flex-row gap-2">
-                <input type="text" readonly value="${inviteUrl}" class="flex-1 px-3.5 py-2.5 rounded-xl bg-canvas border border-line font-mono text-xs text-ink-600" />
-                <button onclick="copyText('${inviteUrl}', 'Đã sao chép link mời Zalo!')" class="px-4 py-2.5 rounded-xl bg-ink-900 text-white text-xs font-bold">Sao chép link</button>
+                <input type="text" readonly value="${esc(inviteUrl)}" class="flex-1 px-3.5 py-2.5 rounded-xl bg-canvas border border-line font-mono text-xs text-ink-600" />
+                <button type="button" onclick="copyText('${esc(inviteUrl)}', 'Đã sao chép link mời!')" class="px-4 py-2.5 rounded-xl bg-ink-900 text-white text-xs font-bold">Sao chép link</button>
               </div>
             </div>
           </div>
@@ -3165,23 +3056,23 @@
           <!-- Right 4 cols: Live Preview + Plan -->
           <div class="lg:col-span-4 lg:sticky lg:top-22 space-y-4">
             <div class="bg-white rounded-2xl p-6 border border-line shadow-card overflow-hidden">
-              <div class="text-[11px] font-bold uppercase tracking-wider text-ink-400 mb-4 relative z-10">Xem trước trang của bạn</div>
+              <div class="text-[11px] font-bold uppercase tracking-wider text-ink-400 mb-4 relative z-10">Xem trước hồ sơ đơn vị</div>
               <div id="liveProfilePreview">${buildProfilePreviewHTML()}</div>
             </div>
 
             <div class="bg-brand-700 text-white rounded-2xl p-5 space-y-2.5">
               <div class="flex items-center justify-between">
-                <span class="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-white/15">GÓI ${state.user.plan || 'PRO'}</span>
+                <span class="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-white/15">GÓI ${esc(state.user.plan || 'FREE')}</span>
                 <span class="text-xs text-brand-100">Đang hoạt động</span>
               </div>
-              <div class="text-sm font-bold">Không giới hạn kỳ gom & HĐĐT</div>
-              <p class="text-xs text-brand-100/85">Đã mở khóa đối soát 4-way tự động và tra cứu MST không giới hạn.</p>
+              <div class="text-sm font-bold">${state.user.role === 'FACTORY' ? 'Gói Nhà máy (2.500.000 đ/tháng)' : 'Miễn phí cho Xưởng & Vựa'}</div>
+              <p class="text-xs text-brand-100/85">Tài khoản lưu trữ thật trên database cùng Camera GPS và báo cáo TT133.</p>
             </div>
 
-            <!-- Backend 3 FastAPI Live Tester -->
+            <!-- Backend FastAPI Connection -->
             <div class="bg-white rounded-2xl p-5 border border-line shadow-card space-y-3.5">
               <div class="flex items-center justify-between">
-                <h3 class="text-sm font-bold text-ink-900">Kết nối Backend 3 (FastAPI)</h3>
+                <h3 class="text-sm font-bold text-ink-900">Trạng thái Backend</h3>
                 <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold ${state.backendOnline ? 'bg-brand-50 text-brand-600' : 'bg-amber-50 text-amber-800'}">
                   <span class="w-1.5 h-1.5 rounded-full ${state.backendOnline ? 'bg-emerald-500' : 'bg-amber-500'}"></span>
                   ${state.backendOnline ? 'Online' : 'Offline'}
@@ -3190,29 +3081,33 @@
               <div class="p-3 rounded-xl bg-canvas border border-line space-y-1.5 text-xs">
                 <div class="flex justify-between">
                   <span class="text-ink-400">Vai trò JWT:</span>
-                  <span class="font-mono font-bold text-brand-700">${state.user.role}</span>
+                  <span class="font-mono font-bold text-brand-700">${esc(state.user.role)}</span>
                 </div>
                 <div class="flex justify-between">
-                  <span class="text-ink-400">Trạng thái Token:</span>
-                  <span class="font-mono font-bold ${localStorage.getItem('pc_access_token') ? 'text-brand-600' : 'text-ink-400'}">
-                    ${localStorage.getItem('pc_access_token') ? 'Đã lưu JWT' : 'Chưa có (Demo)'}
+                  <span class="text-ink-400">Email:</span>
+                  <span class="font-mono font-bold text-ink-900 truncate max-w-[160px]">${esc(state.user.email || '—')}</span>
+                </div>
+                <div class="flex justify-between">
+                  <span class="text-ink-400">Phiên làm việc:</span>
+                  <span class="font-mono font-bold ${localStorage.getItem('pc_access_token') ? 'text-brand-600' : 'text-red-700'}">
+                    ${localStorage.getItem('pc_access_token') ? 'Đã xác thực JWT' : 'Chưa đăng nhập'}
                   </span>
                 </div>
               </div>
               <div class="grid grid-cols-1 gap-2">
-                <button onclick="testBackendEndpoint('/me')" class="w-full py-2.5 px-3 rounded-xl border border-line hover:border-brand-700 hover:bg-brand-50 text-xs font-bold text-ink-900 transition">
-                  Test GET /me
+                <button type="button" onclick="testBackendEndpoint('/me')" class="w-full py-2.5 px-3 rounded-xl border border-line hover:border-brand-700 hover:bg-brand-50 text-xs font-bold text-ink-900 transition">
+                  Kiểm tra GET /me
                 </button>
-                <button onclick="testBackendEndpoint('/factory-only')" class="w-full py-2.5 px-3 rounded-xl bg-ink-900 hover:bg-brand-800 text-white text-xs font-bold transition">
-                  Test quyền Nhà máy (/factory-only)
+                <button type="button" onclick="testBackendEndpoint('/factory-only')" class="w-full py-2.5 px-3 rounded-xl bg-ink-900 hover:bg-brand-800 text-white text-xs font-bold transition">
+                  Kiểm tra quyền Nhà máy (/factory-only)
                 </button>
               </div>
               ${state.apiTestResult ? `
                 <div class="p-3 rounded-xl border text-[11px] font-mono break-all ${state.apiTestResult.ok ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-red-50 border-red-200 text-red-800'}">
                   <div class="font-bold mb-1">
-                    ${state.apiTestResult.status === 200 ? '200 OK' : (state.apiTestResult.status === 403 ? '403 Forbidden' : (state.apiTestResult.status || 'Network Error'))} • ${state.apiTestResult.endpoint}
+                    ${state.apiTestResult.status === 200 ? '200 OK' : (state.apiTestResult.status === 403 ? '403 Forbidden' : (state.apiTestResult.status || 'Network Error'))} • ${esc(state.apiTestResult.endpoint)}
                   </div>
-                  <pre class="whitespace-pre-wrap text-[10px]">${JSON.stringify(state.apiTestResult.body, null, 2)}</pre>
+                  <pre class="whitespace-pre-wrap text-[10px]">${esc(JSON.stringify(state.apiTestResult.body, null, 2))}</pre>
                 </div>
               ` : ''}
             </div>
@@ -3326,6 +3221,7 @@
             switchTopView('app');
             syncAppChrome();
             navigateTo('home');
+            loadUserAppData();
             showToast(`Đã đăng nhập lại (${state.user.email || state.user.role})`);
           } else if (res.status === 401) {
             localStorage.removeItem('pc_access_token');
@@ -3409,47 +3305,6 @@ const BEATS = [['Cân 0,0 kg','Xe rỗng lên cân, đầu cân hiển thị 0,0
 function weighNext() { S.weigh.step = Math.min(3, S.weigh.step + 1); renderAppScreen(); }
 function weighReset() { S.weigh.step = 0; renderAppScreen(); }
 function setW(k, v) { S.weigh[k] = parseFloat(v); const r = document.getElementById('weighResult'); if (r) r.innerHTML = weighResult(); }
-function weighResult() {
-  const w = S.weigh, y = S.yards.find(x => x.id === S.selectedYardId) || S.yards[0] || { name: 'Lô kiểm tra hiện tại', redFlags: 0 };
-  const delta = w.depotKg > 0 ? Math.abs(w.factoryKg - w.depotKg) / w.depotKg * 100 : 0, ok = delta <= 0.5;
-  const over = Math.max(0, w.moist - w.std), cutKg = Math.round(w.depotKg * over / (100 - w.std)), cutVnd = Math.round(cutKg * w.price / 1000);
-  const draw = Math.ceil(w.bags * 0.1), full = y.redFlags > 0;
-  const pill = (g, t) => `<span class="px-2 py-0.5 rounded text-[11px] font-bold ${g ? 'bg-brand-50 text-brand-700' : 'bg-red-100 text-red-700'}">${t}</span>`;
-  return `
-    <div class="grid md:grid-cols-2 gap-5">
-      <div class="bg-white border border-line p-5 space-y-3 rounded-2xl">
-        <div class="flex items-center justify-between"><h3 class="font-bold">Đối chiếu cân hai đầu</h3>${pill(ok, ok ? 'Đạt ±0,5%' : 'Vượt ±0,5%')}</div>
-        <div class="text-xs flex justify-between"><span>Cân vựa (đầu cân điện tử)</span><b class="font-mono">${w.depotKg.toLocaleString('vi-VN')} kg</b></div>
-        <div class="text-xs flex justify-between"><span>Cân nhà máy</span><b class="font-mono">${w.factoryKg.toLocaleString('vi-VN')} kg</b></div>
-        <input type="range" min="24700" max="25300" step="10" value="${w.factoryKg}" oninput="setW('factoryKg', this.value)" class="w-full" aria-label="Số cân nhà máy" />
-        <p class="text-xs text-ink-600">Chênh lệch <b class="font-mono">${delta.toFixed(2)}%</b> (${Math.abs(w.factoryKg - w.depotKg)} kg). ${ok ? 'Nằm trong biên độ hao hụt cho phép.' : 'Cần lập phiếu điều chỉnh liên kết mã lô gốc.'}</p>
-      </div>
-      <div class="bg-white border border-line p-5 space-y-3 rounded-2xl">
-        <div class="flex items-center justify-between"><h3 class="font-bold">Độ ẩm và quy đổi trừ hao</h3>${pill(over === 0, over === 0 ? 'Đạt chuẩn' : 'Trừ ' + cutKg + ' kg')}</div>
-        <div class="text-xs flex justify-between"><span>Độ ẩm đo (chuẩn ${w.std}%)</span><b class="font-mono">${w.moist.toFixed(1)}%</b></div>
-        <input type="range" min="1" max="8" step="0.1" value="${w.moist}" oninput="setW('moist', this.value)" class="w-full" aria-label="Độ ẩm đo được" />
-        <div class="text-xs flex justify-between"><span>Số bao trong lô</span><b class="font-mono">${w.bags}</b></div>
-        <input type="range" min="100" max="1000" step="50" value="${w.bags}" oninput="setW('bags', this.value)" class="w-full" aria-label="Số bao" />
-        <p class="text-xs text-ink-600">Bốc thăm ngẫu nhiên <b class="font-mono">${draw} bao</b> (10%). Tiền giảm trừ: <b class="font-mono text-brand-700">${formatVND(cutVnd)}</b>.</p>
-      </div>
-    </div>
-    <div class="bg-white border border-line p-5 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 mt-5">
-      <div><h3 class="font-bold">Mức kiểm định cho ${y.name}</h3><p class="text-xs text-ink-600 mt-1">${full ? 'Vựa có cờ đỏ: kiểm 100% tại thực địa.' : 'Vựa 0 cờ đỏ: kiểm đột xuất 20–30% lô hàng.'}</p></div>
-      <div class="flex items-center gap-3"><svg viewBox="0 0 40 40" class="w-12 h-12" aria-hidden="true"><rect width="40" height="40" fill="#fff"/><g fill="#13231F"><rect x="2" y="2" width="12" height="12"/><rect x="26" y="2" width="12" height="12"/><rect x="2" y="26" width="12" height="12"/><rect x="18" y="4" width="4" height="8"/><rect x="18" y="18" width="8" height="4"/><rect x="30" y="22" width="6" height="6"/><rect x="22" y="30" width="4" height="8"/><rect x="32" y="32" width="6" height="6"/></g><g fill="#fff"><rect x="5" y="5" width="6" height="6"/><rect x="29" y="5" width="6" height="6"/><rect x="5" y="29" width="6" height="6"/></g></svg><div class="text-xs"><b>Túi mẫu 500g</b><div class="font-mono text-ink-600">QR-${S.batches[0] ? S.batches[0].id : 'BATCH'}-S1</div></div></div>
-    </div>`;
-}
-function renderWeigh() {
-  const st = S.weigh.step;
-  return `<div class="space-y-5 fade-in">
-    <div class="bg-white border border-line rounded-2xl p-5">
-      <div class="flex items-center justify-between gap-3 flex-wrap"><h2 class="font-bold">Quay video cân liền mạch</h2>
-        <div class="flex gap-2"><button onclick="weighReset()" class="px-3 py-2 rounded-xl border border-line text-xs font-bold">Làm lại</button>
-        <button onclick="weighNext()" ${st >= 3 ? 'disabled' : ''} class="px-4 py-2 rounded-xl bg-brand-700 text-white text-xs font-bold disabled:opacity-40">${st >= 3 ? 'Đã khóa video' : 'Xác nhận nhịp ' + (st + 1)}</button></div></div>
-      <div class="grid sm:grid-cols-3 gap-3 mt-4">${BEATS.map((b, i) => `<div class="p-4 border ${i < st ? 'border-brand-700 bg-brand-50' : i === st ? 'border-signal-500 bg-signal-400/15' : 'border-line bg-canvas'} rounded-xl"><div class="text-xs font-bold">Nhịp ${i + 1}${i < st ? ' · xong' : ''}</div><div class="font-display font-bold mt-1">${b[0]}</div><p class="text-xs text-ink-600 mt-1">${b[1]}</p></div>`).join('')}</div>
-      <p class="text-xs text-ink-600 mt-3">${st >= 3 ? 'Video đã đóng dấu GPS và giờ máy chủ. Số cân nhận trực tiếp từ đầu cân điện tử, trường nhập tay bị khóa.' : 'Ứng dụng chặn chọn video từ thư viện máy và chỉ nhận video quay một lần.'}</p>
-    </div>
-    <div id="weighResult">${weighResult()}</div></div>`;
-}
 
 /* ---------- Thuê bao + hồ sơ tín nhiệm ---------- */
 function creditAdvance() { S.creditMonth = Math.min(5, S.creditMonth + 1); renderAppScreen(); }
@@ -3710,7 +3565,7 @@ async function initGMap() {
     g.circle.setRadius(r);
     if (g.lastR !== state.radiusKm) { g.map.fitBounds(g.circle.getBounds(), 24); g.lastR = state.radiusKm; }
     g.markers.forEach(m => { m.map = null; }); g.markers = [];
-    const me = new AdvancedMarkerElement({ map: g.map, position: center, title: state.geo && state.geo.live ? 'Vị trí GPS của bạn' : 'Xưởng Gom A (Mặc định)', content: new PinElement({ background: '#13231F', borderColor: '#fff', glyphColor: '#F5C400' }).element });
+    const me = new AdvancedMarkerElement({ map: g.map, position: center, title: state.geo && state.geo.live ? 'Vị trí GPS của bạn' : (state.user.displayName || 'Vị trí của bạn'), content: new PinElement({ background: '#13231F', borderColor: '#fff', glyphColor: '#F5C400' }).element });
     g.markers.push(me);
     state.yards.forEach(y => {
       const inR = y.distanceKm <= state.radiusKm && (state.materialFilter === 'All' || y.material.includes(state.materialFilter));
@@ -3784,24 +3639,10 @@ S.qc = { board: 'BLACK_FOR_WHITE_CLEAR', logo: false, stir: false, color: '', fl
 const qcPct = (a, b) => (a !== '' && b !== '' && +b > 0 && +a >= 0) ? +a / +b * 100 : null;
 const qcFmt = v => v === null ? '–' : v.toFixed(1) + '%';
 const qcHint = v => (v !== null && S.qc.sinkLimit !== '' && v > +S.qc.sinkLimit) ? ' · vượt ngưỡng ' + S.qc.sinkLimit + '%' : '';
-function qcItems() { const q = S.qc, r = q.res; return [
-  ['Bốc thăm ngẫu nhiên 10% bao', !!q.bagNos, true],
-  ['Bảng màu và kích thước đạt', r.color === 'PASS' && q.logo && q.stir, true],
-  ['Thử sàng đạt', r.sieve === 'PASS', q.needSieve],
-  ['Chìm nước bước 1 đạt', r.sink1 === 'PASS', true],
-  ['Chìm cồn bước 2 đạt', r.alc === 'PASS', q.needAlc],
-  ['Niêm phong túi mẫu 500g có QR', !!q.seal, true]]; }
 function qcReady() {
   const miss = qcItems().filter(i => i[2] && !i[1]).map(i => i[0]);
   return miss.length ? `<div class="text-sm font-bold">Chưa đủ điều kiện duyệt kế hoạch kiểm tra</div><ul class="text-xs text-ink-600 mt-2 space-y-1 list-disc pl-5">${miss.map(m => '<li>' + m + '</li>').join('')}</ul>`
     : '<div class="text-sm font-bold text-brand-700">Đủ điều kiện duyệt kế hoạch kiểm tra từ xa</div>';
-}
-function qcRefresh() {
-  const q = S.qc, set = (id, t) => { const e = document.getElementById(id); if (e) e.textContent = t; };
-  set('qcSieveOut', 'Phần quá cỡ: ' + qcFmt(qcPct(q.overG, q.sieveG)));
-  const a = qcPct(q.s1S, q.s1W), b = qcPct(q.aS, q.aW);
-  set('qcS1Out', 'Tỷ lệ chìm: ' + qcFmt(a) + qcHint(a)); set('qcS2Out', 'Tỷ lệ chìm: ' + qcFmt(b) + qcHint(b));
-  const r = document.getElementById('qcReady'); if (r) r.innerHTML = qcReady();
 }
 function qcNum(k, v) { S.qc[k] = v === '' ? '' : +v; qcRefresh(); }
 function qcTxt(k, v) { S.qc[k] = v; }
@@ -3809,8 +3650,9 @@ function qcRes(k, v) { S.qc.res[k] = v; renderAppScreen(); }
 function qcTog(k) { S.qc[k] = !S.qc[k]; renderAppScreen(); }
 function qcBoard(v) { S.qc.board = v; renderAppScreen(); }
 function qcDraw() {
-  const n = Math.ceil(S.weigh.bags * 0.1), set = new Set();
-  while (set.size < n) set.add(1 + Math.floor(Math.random() * S.weigh.bags));
+  const n = Math.max(1, Math.ceil((S.weigh.bags || 100) * 0.1)), set = new Set();
+  const total = Math.max(n, S.weigh.bags || 100);
+  while (set.size < n) set.add(1 + Math.floor(Math.random() * total));
   S.qc.bagNos = [...set].sort((x, y) => x - y); renderAppScreen(); showToast('Đã bốc thăm ' + n + ' bao');
 }
 function qcSeal() { S.qc.seal = 'QR-' + (S.batches[0] ? S.batches[0].id : 'BATCH') + '-S1'; renderAppScreen(); showToast('Đã niêm phong túi mẫu 500g'); }
@@ -3824,48 +3666,16 @@ function weighResult() {
       <div class="flex items-center justify-between"><h3 class="font-bold">Khối lượng: đối chiếu cân hai đầu</h3>${pill(ok, ok ? 'Đạt ±0,5%' : 'Vượt ±0,5%')}</div>
       <div class="text-xs flex justify-between"><span>Cân vựa (đầu cân điện tử)</span><b class="font-mono">${w.depotKg.toLocaleString('vi-VN')} kg</b></div>
       <div class="text-xs flex justify-between"><span>Cân nhà máy</span><b class="font-mono">${w.factoryKg.toLocaleString('vi-VN')} kg</b></div>
-      <input type="range" min="24700" max="25300" step="10" value="${w.factoryKg}" oninput="setW('factoryKg', this.value)" class="w-full" aria-label="Số cân nhà máy" />
+      <input type="range" min="0" max="50000" step="10" value="${w.factoryKg}" oninput="setW('factoryKg', this.value)" class="w-full" aria-label="Số cân nhà máy" />
       <p class="text-xs text-ink-600">Chênh lệch <b class="font-mono">${delta.toFixed(2)}%</b> (${Math.abs(w.factoryKg - w.depotKg)} kg). ${ok ? 'Nằm trong biên độ cho phép.' : 'Cần lập phiếu điều chỉnh liên kết mã lô gốc.'}</p>
     </div>
     <div class="bg-white border border-line p-5 space-y-3 rounded-2xl">
       <h3 class="font-bold">Mức kiểm tra cho ${esc(y.name)}</h3>
       <p class="text-xs text-ink-600">${full ? 'Vựa có cờ đỏ: kiểm 100% tại thực địa.' : 'Vựa 0 cờ đỏ: kiểm đột xuất 20–30% lô hàng, còn lại kiểm từ xa.'}</p>
       <div class="text-xs flex justify-between"><span>Số bao trong lô</span><b class="font-mono">${w.bags}</b></div>
-      <input type="range" min="100" max="1000" step="50" value="${w.bags}" oninput="setW('bags', this.value)" class="w-full" aria-label="Số bao" />
+      <input type="range" min="0" max="1000" step="10" value="${w.bags}" oninput="setW('bags', this.value)" class="w-full" aria-label="Số bao" />
       <p class="text-xs text-ink-600">Bốc thăm tối thiểu <b class="font-mono">${Math.ceil(w.bags * 0.1)} bao</b> (10%).</p>
     </div></div>`;
-}
-function qcPanel() {
-  const q = S.qc, inp = 'w-full px-3 py-2 rounded-xl border border-line text-sm focus:outline-none focus:border-brand-700', lab = 'block text-xs font-semibold text-ink-600 mb-1';
-  const num = (id, l, k, step) => `<div><label class="${lab}" for="${id}">${l}</label><input id="${id}" type="number" min="0" step="${step || 'any'}" value="${q[k]}" oninput="qcNum('${k}', this.value)" class="${inp} font-mono" /></div>`;
-  const chk = (k, l) => `<label class="flex items-center gap-2 text-sm"><input type="checkbox" ${q[k] ? 'checked' : ''} onchange="qcTog('${k}')" class="w-4 h-4" /> ${l}</label>`;
-  const btns = k => `<div class="flex gap-2 flex-wrap" role="group" aria-label="Kết luận">${[['PASS', 'Đạt'], ['FAIL', 'Không đạt'], ['INCONCLUSIVE', 'Chưa rõ']].map(([v, t]) =>
-    `<button type="button" onclick="qcRes('${k}','${v}')" aria-pressed="${q.res[k] === v}" class="px-3 py-1.5 rounded-xl border text-xs font-bold ${q.res[k] === v ? (v === 'PASS' ? 'bg-brand-700 text-white border-brand-700' : v === 'FAIL' ? 'bg-red-600 text-white border-red-600' : 'bg-ink-900 text-white border-ink-900') : 'border-line hover:bg-canvas'}">${t}</button>`).join('')}</div>`;
-  const card = (t, sub, body) => `<div class="bg-white border border-line rounded-2xl p-5 space-y-4"><div><h3 class="font-bold">${t}</h3><p class="text-xs text-ink-600 mt-0.5">${sub}</p></div>${body}</div>`;
-  const sub = (t, body) => `<div class="p-4 bg-canvas rounded-xl space-y-3"><div class="text-xs font-bold">${t}</div>${body}</div>`;
-  const a = qcPct(q.s1S, q.s1W), b = qcPct(q.aS, q.aW);
-  return `<div class="space-y-5 mt-5">
-    <p class="text-xs text-ink-600">Kiểm tra từ xa không đo độ ẩm. Mỗi bước cần quay video hoặc chụp ảnh trực tiếp bằng camera, có đóng mã lô và vị trí GPS (bản demo chưa quay thật).</p>
-    ${card('Màu sắc và kích thước', 'Đặt mẫu trên bảng nền, đối chiếu logo, khuấy tay, rồi thử sàng.',
-      sub('Bảng màu và kích thước', `
-        <div><label class="${lab}" for="qcBoard">Nền bảng</label><select id="qcBoard" onchange="qcBoard(this.value)" class="${inp}"><option value="BLACK_FOR_WHITE_CLEAR" ${q.board === 'BLACK_FOR_WHITE_CLEAR' ? 'selected' : ''}>Nền đen (nhựa trắng, trong)</option><option value="WHITE_FOR_COLORED" ${q.board === 'WHITE_FOR_COLORED' ? 'selected' : ''}>Nền trắng (nhựa màu)</option></select></div>
-        <div class="flex gap-5 flex-wrap">${chk('logo', 'Đã đối chiếu tem logo trên mẫu')}${chk('stir', 'Đã khuấy tay mẫu')}</div>
-        <div class="grid grid-cols-3 gap-3"><div><label class="${lab}" for="qcColor">Màu quan sát</label><input id="qcColor" value="${q.color}" oninput="qcTxt('color', this.value)" placeholder="VD: trắng đục" class="${inp}" /></div>${num('qcFlake', 'Kích thước mảnh (mm)', 'flake', '0.1')}${num('qcImp', 'Tạp chất (%)', 'imp', '0.1')}</div>${btns('color')}`)
-      + sub('Thử sàng', `${chk('needSieve', 'Kỳ gom bắt buộc thử sàng')}
-        <div class="grid grid-cols-2 gap-3">${num('qcSieveG', 'Khối lượng mẫu (g)', 'sieveG')}${num('qcOverG', 'Phần nằm trên sàng (g)', 'overG')}</div>
-        <div class="text-xs font-bold" id="qcSieveOut">Phần quá cỡ: ${qcFmt(qcPct(q.overG, q.sieveG))}</div>${btns('sieve')}`))}
-    ${card('Độ chìm', 'Chìm nước trước, rồi chìm cồn để tách các loại nhựa khó phân biệt.',
-      `<div>${num('qcLimit', 'Ngưỡng chìm tối đa của kỳ gom (%), nếu có', 'sinkLimit', '0.1')}</div>`
-      + sub('Bước 1: thử chìm nước', `<div class="grid grid-cols-2 gap-3">${num('qcS1W', 'Khối lượng mẫu (g)', 's1W')}${num('qcS1S', 'Phần chìm (g)', 's1S')}${num('qcDrops', 'Số giọt chất tạo ướt', 'drops', '1')}${num('qcS1T', 'Thời gian lắng (giây)', 's1T', '1')}</div>
-        <div class="text-xs font-bold" id="qcS1Out">Tỷ lệ chìm: ${qcFmt(a)}${qcHint(a)}</div>${btns('sink1')}`)
-      + sub('Bước 2: thử chìm cồn', `${chk('needAlc', 'Kỳ gom bắt buộc thử cồn')}
-        <div class="grid grid-cols-3 gap-3"><div><label class="${lab}" for="qcRatio">Nồng độ cồn (50–55%)</label><input id="qcRatio" type="number" min="50" max="55" step="1" value="${q.aRatio}" oninput="qcNum('aRatio', this.value)" class="${inp} font-mono" /></div>${num('qcAW', 'Khối lượng mẫu (g)', 'aW')}${num('qcAS', 'Phần chìm (g)', 'aS')}</div>
-        <div class="text-xs font-bold" id="qcS2Out">Tỷ lệ chìm: ${qcFmt(b)}${qcHint(b)}</div>${btns('alc')}`))}
-    ${card('Bốc thăm và túi mẫu', 'Chọn ngẫu nhiên tối thiểu 10% số bao, rồi niêm phong túi mẫu 500g có mã QR.',
-      `<div class="flex gap-3 flex-wrap"><button type="button" onclick="qcDraw()" class="px-4 py-2 rounded-xl bg-ink-900 text-white text-xs font-bold">${q.bagNos ? 'Bốc thăm lại' : 'Bốc thăm ngẫu nhiên'}</button><button type="button" onclick="qcSeal()" class="px-4 py-2 rounded-xl border border-line text-xs font-bold hover:bg-canvas">Niêm phong túi mẫu 500g</button></div>
-       ${q.bagNos ? `<p class="text-xs text-ink-600">Bao được chọn (${q.bagNos.length}): <span class="font-mono">${q.bagNos.slice(0, 14).join(', ')}${q.bagNos.length > 14 ? ', ...' : ''}</span></p>` : ''}
-       ${q.seal ? `<p class="text-xs">Mã QR túi mẫu: <b class="font-mono">${q.seal}</b></p>` : ''}`)}
-    <div id="qcReady" class="bg-white border border-line rounded-2xl p-5">${qcReady()}</div></div>`;
 }
 function renderWeigh() {
   const st = S.weigh.step;
@@ -3876,7 +3686,7 @@ function renderWeigh() {
         <div class="flex gap-2"><button onclick="weighReset()" class="px-3 py-2 rounded-xl border border-line text-xs font-bold">Làm lại</button>
         <button onclick="weighNext()" ${st >= 3 ? 'disabled' : ''} class="px-4 py-2 rounded-xl bg-brand-700 text-white text-xs font-bold disabled:opacity-40">${st >= 3 ? 'Đã khóa video' : 'Xác nhận nhịp ' + (st + 1)}</button></div></div>
       <div class="grid sm:grid-cols-3 gap-3 mt-4">${BEATS.map((b, i) => `<div class="p-4 border ${i < st ? 'border-brand-700 bg-brand-50' : i === st ? 'border-signal-500 bg-signal-400/15' : 'border-line bg-canvas'} rounded-xl"><div class="text-xs font-bold">Nhịp ${i + 1}${i < st ? ' · xong' : ''}</div><div class="font-display font-bold mt-1">${b[0]}</div><p class="text-xs text-ink-600 mt-1">${b[1]}</p></div>`).join('')}</div>
-      <p class="text-xs text-ink-600 mt-3">${st >= 3 ? 'Video đã đóng dấu GPS và giờ máy chủ. Số cân nhận trực tiếp từ đầu cân điện tử, trường nhập tay bị khóa.' : 'Ứng dụng chặn chọn video từ thư viện máy và chỉ nhận video quay một lần.'}</p>
+      <p class="text-xs text-ink-600 mt-3">${st >= 3 ? 'Video đã đóng dấu GPS và giờ máy chủ. Số cân nhận trực tiếp từ đầu cân điện tử, trường nhập tay bị khóa.' : 'Ứng dụng chỉ nhận video quay trực tiếp trên camera.'}</p>
     </div>
     <div id="weighResult">${weighResult()}</div></div>`;
 }
@@ -4031,12 +3841,42 @@ function _drawWatermarkOnCanvas(canvas, ctx) {
   ctx.fillText(line2, pad, h - Math.round(barH * 0.2));
 }
 
-async function saveQcRecordToDb(mediaType, durationSec = 0) {
+async function uploadQcMedia(mediaType, mediaSource, ext) {
   const token = localStorage.getItem('pc_access_token');
-  if (!token) return;
+  if (!token || !mediaSource) return '';
   try {
+    if (typeof mediaSource === 'string' && mediaSource.startsWith('data:')) {
+      const res = await apiFetch('/qc/upload', {
+        method: 'POST',
+        body: JSON.stringify({ data_url: mediaSource, ext: ext || 'jpg' })
+      });
+      return (res.ok && res.data && res.data.media_url) ? res.data.media_url : '';
+    }
+    if (mediaSource instanceof Blob) {
+      const res = await fetch(`${API_BASE}/qc/upload`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'X-File-Ext': ext || (mediaType === 'video' ? 'webm' : 'jpg'),
+          'Content-Type': mediaSource.type || 'application/octet-stream'
+        },
+        body: mediaSource
+      });
+      const data = await res.json().catch(() => null);
+      return (res.ok && data && data.media_url) ? data.media_url : '';
+    }
+  } catch (_) {}
+  return '';
+}
+
+async function saveQcRecordToDb(mediaType, durationSec = 0, mediaSource = null, ext = '') {
+  const token = localStorage.getItem('pc_access_token');
+  if (!token) return null;
+  try {
+    const mediaUrl = await uploadQcMedia(mediaType, mediaSource, ext);
     const payload = {
       media_type: mediaType,
+      media_url: mediaUrl,
       batch_code: (S.qc.batchCode || '').trim(),
       lat: (state.geo && state.geo.live) ? state.geo.lat : null,
       lng: (state.geo && state.geo.live) ? state.geo.lng : null,
@@ -4049,8 +3889,10 @@ async function saveQcRecordToDb(mediaType, durationSec = 0) {
     if (res.ok && res.data) {
       S.qcRecords.unshift(res.data);
       S.qcRecordsLoaded = true;
+      return res.data;
     }
   } catch (_) {}
+  return null;
 }
 
 async function loadQcRecords() {
@@ -4080,8 +3922,8 @@ async function qcCapturePhoto() {
   _drawWatermarkOnCanvas(canvas, ctx);
   S.qc.photoUrl = canvas.toDataURL('image/jpeg', 0.9);
   S.qc.recDone = true;
-  await saveQcRecordToDb('photo', 0);
-  showToast('Đã chụp ảnh đóng dấu GPS & lưu vào database!');
+  const saved = await saveQcRecordToDb('photo', 0, S.qc.photoUrl, 'jpg');
+  showToast(saved ? 'Đã chụp ảnh đóng dấu GPS & lưu vào database!' : 'Đã chụp ảnh (chưa đồng bộ lên server)');
   if (window._qcCamStream) {
     const previewWrap = document.getElementById('qcMediaPreview');
     if (previewWrap) previewWrap.innerHTML = _qcMediaPreviewHtml();
@@ -4105,7 +3947,7 @@ function qcToggleVideoRec() {
     return;
   }
   if (typeof MediaRecorder === 'undefined') {
-    showToast('Trình duyệt không hỗ trợ quay trực tiếp — hãy dùng nút "Quay bằng Camera máy"', 'error');
+    showToast('Trình duyệt không hỗ trợ quay trực tiếp — hãy dùng nút "Quay bằng Cam máy"', 'error');
     return;
   }
   const mime = MediaRecorder.isTypeSupported('video/mp4') ? 'video/mp4'
@@ -4130,8 +3972,8 @@ function qcToggleVideoRec() {
     if (S.qc.videoUrl) { try { URL.revokeObjectURL(S.qc.videoUrl); } catch (_) {} }
     S.qc.videoUrl = URL.createObjectURL(blob);
     S.qc.videoExt = (mr.mimeType || '').includes('mp4') ? 'mp4' : 'webm';
-    await saveQcRecordToDb('video', dur);
-    showToast(`Đã quay xong (${dur}s), đóng dấu GPS & lưu vào database!`);
+    const saved = await saveQcRecordToDb('video', dur, blob, S.qc.videoExt);
+    showToast(saved ? `Đã quay xong (${dur}s), đóng dấu GPS & lưu vào database!` : `Đã quay xong (${dur}s)`);
     const previewWrap = document.getElementById('qcMediaPreview');
     if (previewWrap && window._qcCamStream) {
       previewWrap.innerHTML = _qcMediaPreviewHtml();
@@ -4180,7 +4022,7 @@ function qcHandleNativeFile(input, type) {
         _drawWatermarkOnCanvas(canvas, ctx);
         S.qc.photoUrl = canvas.toDataURL('image/jpeg', 0.9);
         S.qc.recDone = true;
-        await saveQcRecordToDb('photo', 0);
+        await saveQcRecordToDb('photo', 0, S.qc.photoUrl, 'jpg');
         showToast('Đã nhận ảnh từ camera máy, đóng dấu GPS & lưu DB!');
         renderAppScreen();
       };
@@ -4190,9 +4032,9 @@ function qcHandleNativeFile(input, type) {
   } else {
     if (S.qc.videoUrl) { try { URL.revokeObjectURL(S.qc.videoUrl); } catch (_) {} }
     S.qc.videoUrl = URL.createObjectURL(file);
-    S.qc.videoExt = file.name.endsWith('.mp4') ? 'mp4' : 'webm';
+    S.qc.videoExt = file.name.toLowerCase().endsWith('.mp4') ? 'mp4' : (file.name.toLowerCase().endsWith('.mov') ? 'mov' : 'webm');
     S.qc.recDone = true;
-    saveQcRecordToDb('video', 0).then(() => {
+    saveQcRecordToDb('video', 0, file, S.qc.videoExt).then(() => {
       showToast('Đã nhận video từ camera máy & lưu GPS vào DB!');
       renderAppScreen();
     });
@@ -4230,14 +4072,24 @@ function _qcHistoryHtml() {
   if (list.length === 0) {
     return '<div class="text-xs text-ink-500">Chưa có bản ghi quay/chụp GPS nào được lưu cho tài khoản này.</div>';
   }
-  return `<div class="space-y-2">${list.slice(0, 10).map(r => {
+  return `<div class="space-y-2.5">${list.slice(0, 12).map(r => {
     const gpsTxt = r.lat != null && r.lng != null ? `${Number(r.lat).toFixed(6)}, ${Number(r.lng).toFixed(6)} (±${r.accuracy_m || '?'}m)` : 'Chưa có GPS';
     const dt = new Date(r.captured_at).toLocaleString('vi-VN');
-    return `<div class="p-3 rounded-xl bg-canvas border border-line flex flex-wrap items-center justify-between gap-2 text-xs">
-      <div class="space-y-0.5 min-w-0">
-        <div class="font-bold text-ink-900">${r.media_type === 'video' ? '🎥 Video' : '📷 Ảnh'} ${r.batch_code ? '• ' + esc(r.batch_code) : ''} <span class="font-normal text-ink-500">(${dt})</span></div>
-        <div class="font-mono text-[11px] text-brand-700">${gpsTxt}</div>
-        ${r.address ? `<div class="text-[11px] text-ink-600 truncate max-w-md">${esc(r.address)}</div>` : ''}
+    const mediaSrc = r.media_url ? (String(r.media_url).startsWith('http') ? r.media_url : (API_BASE + r.media_url)) : '';
+    const mediaTag = mediaSrc
+      ? (r.media_type === 'video'
+        ? `<video src="${esc(mediaSrc)}" controls playsinline class="w-28 h-20 rounded-lg bg-black object-cover shrink-0"></video>`
+        : `<img src="${esc(mediaSrc)}" alt="QC" class="w-28 h-20 rounded-lg object-cover border border-line shrink-0" />`)
+      : '';
+    return `<div class="p-3 rounded-xl bg-canvas border border-line flex flex-wrap items-center justify-between gap-3 text-xs">
+      <div class="flex items-center gap-3 min-w-0 flex-1">
+        ${mediaTag}
+        <div class="space-y-0.5 min-w-0">
+          <div class="font-bold text-ink-900">${r.media_type === 'video' ? '🎥 Video' : '📷 Ảnh'} ${r.batch_code ? '• ' + esc(r.batch_code) : ''} <span class="font-normal text-ink-500">(${dt})</span></div>
+          <div class="font-mono text-[11px] text-brand-700">${gpsTxt}</div>
+          ${r.address ? `<div class="text-[11px] text-ink-600 truncate max-w-md">${esc(r.address)}</div>` : ''}
+          ${r.note ? `<div class="text-[11px] text-ink-500 truncate max-w-md">Ghi chú: ${esc(r.note)}</div>` : ''}
+        </div>
       </div>
       ${r.lat != null && r.lng != null ? `<a href="https://www.google.com/maps/search/?api=1&query=${r.lat},${r.lng}" target="_blank" rel="noopener" class="px-2.5 py-1 rounded-lg border border-line bg-white font-bold text-brand-700 shrink-0">Xem Maps ↗</a>` : ''}
     </div>`;
@@ -4502,6 +4354,96 @@ async function be2DownloadExcel() {
   }
 }
 
+async function be2AddStatement(e) {
+  e.preventDefault();
+  const b = S.be2;
+  const seller = (document.getElementById('be2StmtSeller')?.value || '').trim();
+  const weight = Number(document.getElementById('be2StmtKg')?.value || 0);
+  const amount = Number(document.getElementById('be2StmtAmount')?.value || 0);
+  const method = document.getElementById('be2StmtMethod')?.value || 'BANK_TRANSFER';
+  const pdate = document.getElementById('be2StmtDate')?.value || `${b.month}-15`;
+  if (!seller || weight <= 0 || amount <= 0) {
+    showToast('Vui lòng nhập tên người bán, khối lượng và số tiền hợp lệ', 'error');
+    return;
+  }
+  try {
+    const res = await be2Fetch('/api/v1/trust-reports/purchase-statements', {
+      method: 'POST',
+      body: JSON.stringify({
+        workshop_id: b.workshopId,
+        month: b.month,
+        purchase_date: pdate,
+        seller_name: seller,
+        material: 'PP',
+        weight_kg: weight,
+        total_amount: amount,
+        payment_method: method
+      })
+    });
+    if (res.ok) {
+      showToast('Đã ghi nhận dòng bảng kê thu mua lên Backend 2!');
+      S.be2Loaded = false;
+      await loadBe2All();
+    } else {
+      const msg = res.data && res.data.detail ? (typeof res.data.detail === 'string' ? res.data.detail : JSON.stringify(res.data.detail)) : `HTTP ${res.status}`;
+      showToast('Không thêm được bảng kê: ' + msg, 'error');
+    }
+  } catch (_) {
+    showToast('Lỗi kết nối Backend 2 khi lưu bảng kê', 'error');
+  }
+}
+
+async function be2CalcAndCreateVietQr() {
+  const b = S.be2;
+  const stage = document.getElementById('be2QrStage')?.value || 'ADV';
+  const gross = Number(document.getElementById('be2QrTotal')?.value || 100000000);
+  const advPct = Number(document.getElementById('be2QrPct')?.value || 85);
+  try {
+    const calcRes = await be2Fetch('/api/v1/finance/settlement/calculate', {
+      method: 'POST',
+      body: JSON.stringify({ lot_code: b.lotCode, total_amount_vnd: gross, advance_percent: advPct })
+    });
+    if (calcRes.ok && calcRes.data) {
+      b.lastCalc = calcRes.data;
+    }
+    const qrRes = await be2Fetch('/api/v1/finance/payments/vietqr', {
+      method: 'POST',
+      body: JSON.stringify({ lot_code: b.lotCode, stage, amount_vnd: stage === 'ADV' ? Math.round(gross * advPct / 100) : Math.round(gross * (100 - advPct) / 100) })
+    });
+    if (qrRes.ok) {
+      showToast(`Đã tính tách tiền & tạo mã VietQR (${stage}) cho ${b.lotCode}`);
+      S.be2Loaded = false;
+      await loadBe2All();
+    } else {
+      const msg = qrRes.data && qrRes.data.detail ? (typeof qrRes.data.detail === 'string' ? qrRes.data.detail : JSON.stringify(qrRes.data.detail)) : `HTTP ${qrRes.status}`;
+      showToast('Tạo VietQR: ' + msg, 'error');
+      renderAppScreen();
+    }
+  } catch (_) {
+    showToast('Lỗi kết nối Backend 2 khi tạo VietQR', 'error');
+  }
+}
+
+async function be2RunReconciliation() {
+  const b = S.be2;
+  try {
+    const res = await be2Fetch('/api/v1/finance/reconciliation/evaluate', {
+      method: 'POST',
+      body: JSON.stringify({ lot_code: b.lotCode, workshop_id: b.workshopId, factory_id: 'FAC-01' })
+    });
+    if (res.ok) {
+      showToast(`Đã chạy đối soát 4 cờ cho ${b.lotCode}`);
+      S.be2Loaded = false;
+      await loadBe2All();
+    } else {
+      const msg = res.data && res.data.detail ? (typeof res.data.detail === 'string' ? res.data.detail : JSON.stringify(res.data.detail)) : `HTTP ${res.status}`;
+      showToast('Đối soát 4 cờ: ' + msg, 'error');
+    }
+  } catch (_) {
+    showToast('Lỗi kết nối Backend 2 khi đánh giá đối soát', 'error');
+  }
+}
+
 function be2FmtVnd(v) {
   const n = Number(v);
   if (!Number.isFinite(n)) return '—';
@@ -4620,10 +4562,19 @@ function renderBe2() {
             <span class="px-2.5 py-1 rounded-full text-[10px] font-bold ${paid ? 'bg-brand-50 text-brand-700' : 'bg-amber-100 text-amber-800'}">${paid ? 'Đã trả' : esc(p.status || 'Chờ trả')}</span>
           </div>`;
         }).join('')}</div>` : '<p class="text-xs text-ink-500">Chưa có mã thanh toán cho lô này.</p>'}
+        <div class="pt-3 border-t border-line grid grid-cols-3 gap-2 text-xs">
+          <input id="be2QrTotal" type="number" value="100000000" class="px-2.5 py-1.5 rounded-lg border border-line font-mono" aria-label="Tổng tiền lô" />
+          <select id="be2QrPct" class="px-2 py-1.5 rounded-lg border border-line font-mono"><option value="85">Tạm ứng 85%</option><option value="90" selected>Tạm ứng 90%</option></select>
+          <select id="be2QrStage" class="px-2 py-1.5 rounded-lg border border-line font-mono"><option value="ADV">ADV (Tạm ứng)</option><option value="FIN">FIN (Tất toán)</option></select>
+        </div>
+        <button type="button" onclick="be2CalcAndCreateVietQr()" class="w-full py-2 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold">Tính tách tiền & Tạo VietQR</button>
       </div>
 
       <div class="bg-white border border-line rounded-2xl p-5 shadow-card space-y-3">
-        <h3 class="font-bold text-sm text-ink-900">Đối soát & Điều chỉnh · <span class="font-mono text-brand-700">${esc(b.lotCode)}</span></h3>
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="font-bold text-sm text-ink-900">Đối soát & Điều chỉnh · <span class="font-mono text-brand-700">${esc(b.lotCode)}</span></h3>
+          <button type="button" onclick="be2RunReconciliation()" class="px-3 py-1 rounded-lg bg-ink-900 hover:bg-brand-800 text-white text-[11px] font-bold">Chạy đối soát 4 cờ</button>
+        </div>
         ${(adjItems.length || evalItems.length) ? `<div class="space-y-2 text-xs">
           ${adjItems.map(a => `<div class="p-3 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-2">
             <div><div class="font-bold text-amber-900">Điều chỉnh: ${esc(a.reason || a.adjustment_type || 'Khấu trừ')}</div><div class="text-amber-800">${esc(a.note || '')}</div></div>
@@ -4657,6 +4608,16 @@ function renderBe2() {
         <h3 class="font-bold text-sm text-ink-900">Bảng kê thu mua</h3>
         ${hasWarn ? '<span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-700">Cần chuyển khoản (tiền mặt ≥ 5tr)</span>' : ''}
       </div>
+      <form onsubmit="be2AddStatement(event)" class="p-4 bg-canvas border-b border-line grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
+        <input id="be2StmtSeller" type="text" placeholder="Tên người bán / vựa" class="px-2.5 py-2 rounded-lg border border-line bg-white" required />
+        <input id="be2StmtKg" type="number" min="1" placeholder="Số kg" class="px-2.5 py-2 rounded-lg border border-line bg-white font-mono" required />
+        <input id="be2StmtAmount" type="number" min="1000" placeholder="Thành tiền (đ)" class="px-2.5 py-2 rounded-lg border border-line bg-white font-mono" required />
+        <select id="be2StmtMethod" class="px-2.5 py-2 rounded-lg border border-line bg-white"><option value="BANK_TRANSFER">Chuyển khoản</option><option value="CASH">Tiền mặt</option></select>
+        <div class="flex gap-1.5 col-span-2 sm:col-span-1">
+          <input id="be2StmtDate" type="hidden" value="${esc(b.month)}-20" />
+          <button type="submit" class="w-full py-2 rounded-lg bg-ink-900 hover:bg-brand-800 text-white font-bold">+ Thêm dòng</button>
+        </div>
+      </form>
       ${b.statements.length ? `<div class="overflow-x-auto"><table class="w-full text-left text-xs">
         <thead class="bg-canvas text-ink-500"><tr><th class="py-2.5 px-4">Ngày</th><th class="px-3">Người bán / Vựa</th><th class="px-3">Số tiền</th><th class="px-4">Hình thức</th></tr></thead>
         <tbody class="divide-y divide-line">${b.statements.map(s => `<tr>

@@ -1,5 +1,5 @@
 """Kết nối database SQLite (hoặc PostgreSQL qua DATABASE_URL).
-Mặc định lưu toàn bộ tài khoản người dùng, mã xác thực email và bản ghi quay/chụp GPS vào file plastconnect.db.
+Mặc định lưu toàn bộ tài khoản người dùng, mã xác thực email, bản ghi camera/GPS, tin đăng và lô hàng vào plastconnect.db.
 """
 import os
 from pathlib import Path
@@ -23,7 +23,7 @@ class Base(DeclarativeBase):
 
 
 def ensure_schema_compatible():
-    """Nếu gặp bảng users kiểu cũ (chưa có cột email/password_hash) thì đổi tên backup để tạo schema mới không lỗi."""
+    """Giữ tương thích khi nâng cấp từ bản cũ: sao lưu bảng users cũ và tự thêm cột mới nếu thiếu."""
     if not DATABASE_URL.startswith("sqlite"):
         return
     insp = inspect(engine)
@@ -32,6 +32,24 @@ def ensure_schema_compatible():
         if "email" not in cols or "password_hash" not in cols:
             with engine.begin() as conn:
                 conn.execute(text("ALTER TABLE users RENAME TO users_legacy_backup"))
+        else:
+            extra_user_cols = {
+                "tax_id": "VARCHAR(32) DEFAULT ''",
+                "province": "VARCHAR(80) DEFAULT ''",
+                "address": "VARCHAR(255) DEFAULT ''",
+                "phones_json": "TEXT DEFAULT '[]'",
+                "lat": "FLOAT",
+                "lng": "FLOAT",
+            }
+            with engine.begin() as conn:
+                for col_name, ddl in extra_user_cols.items():
+                    if col_name not in cols:
+                        conn.execute(text(f"ALTER TABLE users ADD COLUMN {col_name} {ddl}"))
+    if insp.has_table("qc_records"):
+        qcols = {c["name"] for c in insp.get_columns("qc_records")}
+        if "media_url" not in qcols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE qc_records ADD COLUMN media_url VARCHAR(255) DEFAULT ''"))
 
 
 def get_db():
