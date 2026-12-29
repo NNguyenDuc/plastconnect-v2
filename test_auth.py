@@ -366,4 +366,17 @@ def test_finance_tt133_vietqr_doi_soat_va_excel():
     assert c.get("/api/v1/trust-reports/commitments", headers=H(u2)).json() == []
     assert c.get("/api/v1/trust-reports/purchase-statements?workshop_id=WS-01&month=2026-12", headers=H(u2)).json() == []
 
+    # 8. Kỳ gom & Nhà máy (/organizations/ & /collection-cycles/)
+    org = c.post("/organizations/", headers=H(u1), json={"name": "Duc", "organization_type": "FACTORY"})
+    assert org.status_code == 200
+    fid = org.json()["id"]
+    cyc = c.post(
+        "/collection-cycles/quick-create",
+        headers=H(u1),
+        json={"factory_id": fid, "name": "Kỳ gom HDPE T12", "plastic_type": "HDPE", "required_quantity": 100, "unit_price": 14500000, "auto_open": True},
+    )
+    assert cyc.status_code == 200 and cyc.json()["status"] == "OPEN"
+    assert len(c.get("/collection-cycles/?status=OPEN", headers=H(u1)).json()) == 1
+    assert c.get("/collection-cycles/?status=OPEN", headers=H(u2)).json() == []
+
 

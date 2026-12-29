@@ -809,3 +809,159 @@ def toggle_credit_consent(
         row.updated_at = utcnow()
     db.commit()
     return get_credit_profile(workshop_id, u, db)
+
+
+# ---------------------------------------------------------------------------
+# Kỳ gom (Collection Cycles) & Nhà máy (Organizations)
+# ---------------------------------------------------------------------------
+
+class Organization(Base):
+    __tablename__ = "organizations"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    name: Mapped[str] = mapped_column(String(160))
+    organization_type: Mapped[str] = mapped_column(String(32), default="FACTORY")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class CollectionCycle(Base):
+    __tablename__ = "collection_cycles"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    factory_id: Mapped[int] = mapped_column(Integer)
+    name: Mapped[str] = mapped_column(String(160))
+    plastic_type: Mapped[str] = mapped_column(String(32), default="HDPE")
+    product_form: Mapped[str] = mapped_column(String(32), default="FLAKE")
+    required_quantity: Mapped[float] = mapped_column(Float, default=0.0)
+    unit_price: Mapped[float] = mapped_column(Float, default=0.0)
+    delivery_deadline: Mapped[str] = mapped_column(String(40), default="")
+    status: Mapped[str] = mapped_column(String(24), default="OPEN")
+    opened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class OrgCreateIn(BaseModel):
+    name: str = Field(..., min_length=1, max_length=160)
+    organization_type: str = Field("FACTORY", max_length=32)
+    auto_verify: bool = True
+
+
+class CycleQuickCreateIn(BaseModel):
+    factory_id: int
+    name: str = Field(..., min_length=1, max_length=160)
+    plastic_type: str = Field("HDPE", max_length=32)
+    product_form: str = Field("FLAKE", max_length=32)
+    required_quantity: float = Field(gt=0)
+    unit_price: float = Field(ge=0)
+    delivery_deadline: str = Field("", max_length=40)
+    auto_open: bool = True
+
+
+campaigns_router = APIRouter(tags=["collection-cycles"])
+
+
+@campaigns_router.get("/organizations/")
+def list_organizations(
+    organization_type: str = Query(""),
+    u: auth.User = Depends(auth.current_user),
+    db: Session = Depends(get_db),
+):
+    q = select(Organization).where(Organization.user_id == u.id)
+    if organization_type:
+        q = q.where(Organization.organization_type == organization_type.upper())
+    rows = db.scalars(q.order_by(Organization.id.desc())).all()
+    return [{"id": r.id, "name": r.name, "organization_type": r.organization_type} for r in rows]
+
+
+@campaigns_router.post("/organizations/")
+def create_organization(
+    b: OrgCreateIn,
+    u: auth.User = Depends(auth.current_user),
+    db: Session = Depends(get_db),
+):
+    org = Organization(
+        user_id=u.id,
+        name=b.name.strip(),
+        organization_type=b.organization_type.strip().upper() or "FACTORY",
+    )
+    db.add(org)
+    db.commit()
+    db.refresh(org)
+    return {"id": org.id, "name": org.name, "organization_type": org.organization_type}
+
+
+def _cycle_out(c: CollectionCycle) -> dict:
+    return {
+        "id": c.id,
+        "name": c.name,
+        "status": c.status,
+        "opened_at": c.opened_at.isoformat() if c.opened_at else None,
+        "order": {
+            "id": c.id,
+            "plastic_type": c.plastic_type,
+            "product_form": c.product_form,
+            "required_quantity": c.required_quantity,
+            "unit_price": c.unit_price,
+            "delivery_deadline": c.delivery_deadline,
+            "status": c.status,
+        },
+    }
+
+
+@campaigns_router.get("/collection-cycles/")
+def list_cycles(
+    status: str = Query(""),
+    u: auth.User = Depends(auth.current_user),
+    db: Session = Depends(get_db),
+):
+    q = select(CollectionCycle).where(CollectionCycle.user_id == u.id)
+    if status:
+        q = q.where(CollectionCycle.status == status.upper())
+    rows = db.scalars(q.order_by(CollectionCycle.id.desc())).all()
+    return [_cycle_out(r) for r in rows]
+
+
+@campaigns_router.post("/collection-cycles/quick-create")
+def quick_create_cycle(
+    b: CycleQuickCreateIn,
+    u: auth.User = Depends(auth.current_user),
+    db: Session = Depends(get_db),
+):
+    now = utcnow()
+    cyc = CollectionCycle(
+        user_id=u.id,
+        factory_id=b.factory_id,
+        name=b.name.strip(),
+        plastic_type=b.plastic_type.strip().upper(),
+        product_form=b.product_form.strip().upper(),
+        required_quantity=b.required_quantity,
+        unit_price=b.unit_price,
+        delivery_deadline=b.delivery_deadline,
+        status="OPEN" if b.auto_open else "DRAFT",
+        opened_at=now if b.auto_open else None,
+    )
+    db.add(cyc)
+    db.commit()
+    db.refresh(cyc)
+    return _cycle_out(cyc)
+
+
+@campaigns_router.post("/collection-cycles/{cycle_id}/open")
+def open_cycle(
+    cycle_id: int,
+    u: auth.User = Depends(auth.current_user),
+    db: Session = Depends(get_db),
+):
+    cyc = db.scalar(
+        select(CollectionCycle).where(CollectionCycle.user_id == u.id, CollectionCycle.id == cycle_id)
+    )
+    if not cyc:
+        raise HTTPException(404, "Không tìm thấy kỳ gom")
+    cyc.status = "OPEN"
+    cyc.opened_at = utcnow()
+    db.commit()
+    db.refresh(cyc)
+    return _cycle_out(cyc)
+

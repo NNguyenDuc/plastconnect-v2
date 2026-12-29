@@ -28,6 +28,7 @@ app.add_middleware(
 )
 app.include_router(auth.router)
 app.include_router(finance.router)
+app.include_router(finance.campaigns_router)
 
 WEB_DIR = Path(__file__).parent / "web"
 
