@@ -4063,7 +4063,7 @@ function qcToggleVideoRec() {
     S.qc.recSec++;
     const e = document.getElementById('qcClock');
     if (e) e.textContent = Math.floor(S.qc.recSec / 60) + ':' + String(S.qc.recSec % 60).padStart(2, '0');
-    if (S.qc.recSec >= 15 && window._qcMediaRecorder && window._qcMediaRecorder.state === 'recording') {
+    if (S.qc.recSec >= 60 && window._qcMediaRecorder && window._qcMediaRecorder.state === 'recording') {
       window._qcMediaRecorder.stop();
     }
   }, 1000);
