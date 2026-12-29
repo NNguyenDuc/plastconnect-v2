@@ -4133,6 +4133,10 @@ function qcPanel() {
         Quay bằng Cam máy
         <input type="file" accept="video/*" capture="environment" class="hidden" onchange="qcHandleNativeFile(this, 'video')" />
       </label>
+      <label class="px-3.5 py-2.5 rounded-xl border border-line bg-white text-xs font-bold hover:bg-canvas cursor-pointer">
+        Tải file video lên
+        <input type="file" accept="video/*" class="hidden" onchange="qcHandleNativeFile(this, 'video')" />
+      </label>
     </div>
     <div id="qcMediaPreview">${_qcMediaPreviewHtml()}</div>
     <div class="pt-2 border-t border-line space-y-2">
