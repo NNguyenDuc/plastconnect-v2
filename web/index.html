@@ -4062,7 +4062,7 @@ function qcToggleVideoRec() {
   S.qc.recTimer = setInterval(() => {
     S.qc.recSec++;
     const e = document.getElementById('qcClock');
-    if (e) e.textContent = '0:' + String(S.qc.recSec).padStart(2, '0');
+    if (e) e.textContent = Math.floor(S.qc.recSec / 60) + ':' + String(S.qc.recSec % 60).padStart(2, '0');
     if (S.qc.recSec >= 15 && window._qcMediaRecorder && window._qcMediaRecorder.state === 'recording') {
       window._qcMediaRecorder.stop();
     }
@@ -4242,7 +4242,7 @@ function qcPanel() {
       ${!q.camOn
         ? `<button type="button" onclick="startQcCamera()" class="px-4 py-2.5 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold">Mở Camera trực tiếp</button>`
         : `<button type="button" onclick="qcCapturePhoto()" class="px-4 py-2.5 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold">Chụp ảnh (đóng dấu GPS)</button>
-           <button id="qcRecBtn" type="button" onclick="qcToggleVideoRec()" class="px-4 py-2.5 rounded-xl ${q.recOn ? 'bg-ink-900 text-white' : 'bg-red-600 hover:bg-red-700 text-white'} text-xs font-bold">${q.recOn ? 'Dừng quay' : 'Quay video (tối đa 15s)'}</button>
+           <button id="qcRecBtn" type="button" onclick="qcToggleVideoRec()" class="px-4 py-2.5 rounded-xl ${q.recOn ? 'bg-ink-900 text-white' : 'bg-red-600 hover:bg-red-700 text-white'} text-xs font-bold">${q.recOn ? 'Dừng quay' : 'Quay video (tối đa 60s)'}</button>
            <button type="button" onclick="toggleQcFacing()" class="px-3.5 py-2.5 rounded-xl border border-line bg-white text-xs font-bold hover:bg-canvas">Đổi Cam trước/sau</button>
            <button type="button" onclick="stopQcCamera(); renderAppScreen();" class="px-3.5 py-2.5 rounded-xl border border-line bg-white text-xs font-bold hover:bg-canvas">Tắt Cam</button>`}
       <label class="px-3.5 py-2.5 rounded-xl border border-line bg-white text-xs font-bold hover:bg-canvas cursor-pointer">
@@ -4279,7 +4279,7 @@ function qcPanel() {
       ${step(2, 'Rải thành một lớp mỏng', `<p class="text-xs text-ink-600">Rải đều trên lưới 10 mm, không chồng đè. Không che 4 góc định vị, tem QR và dải màu.</p>
         <div class="grid grid-cols-2 gap-3"><div>${thin}<div class="text-xs font-bold text-brand-700 mt-1">✓ Một lớp mỏng</div></div><div>${pile}<div class="text-xs font-bold text-red-700 mt-1">✗ Chồng, vón cục</div></div></div>
         ${chk('layer', 'Đã rải một lớp mỏng, không chồng đè')}${chk('logo', 'Không che 4 góc định vị, tem QR và dải màu')}`)}
-      ${step(3, 'Xác nhận sau khi quay/chụp', `<p class="text-xs text-ink-600">Dùng khung Camera GPS ở trên để chụp ảnh hoặc quay 10–15 giây, sau đó xác nhận bên dưới.</p>
+      ${step(3, 'Xác nhận sau khi quay/chụp', `<p class="text-xs text-ink-600">Dùng khung Camera GPS ở trên để chụp ảnh hoặc quay tối đa 60 giây, sau đó xác nhận bên dưới.</p>
         ${chk('stir', 'Đã đảo nhẹ mẫu một lượt', !q.recDone)}`)}
       ${step(4, 'Đối chiếu, duyệt từ xa', `<p class="text-xs text-ink-600">KCS so mảnh với lưới và cỡ chuẩn. Mảnh băm PP đạt khi từ 6 đến 12 mm, màu đều và ít tạp.</p>
         <div class="grid grid-cols-3 gap-2 text-[11px] font-bold text-center"><span class="p-1.5 rounded bg-red-100 text-red-700">dưới 3 mm: vụn</span><span class="p-1.5 rounded bg-brand-50 text-brand-700">9 mm: đạt</span><span class="p-1.5 rounded bg-red-100 text-red-700">trên 12 mm: quá cỡ</span></div>
