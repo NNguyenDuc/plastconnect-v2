@@ -25,11 +25,9 @@ class Base(DeclarativeBase):
 
 
 def ensure_schema_compatible():
-    """Giữ tương thích khi nâng cấp từ bản cũ: sao lưu bảng users cũ và tự thêm cột mới nếu thiếu."""
-    if not DATABASE_URL.startswith("sqlite"):
-        return
+    """Giữ tương thích khi nâng cấp từ bản cũ: sao lưu bảng users cũ (SQLite) và tự thêm cột mới nếu thiếu."""
     insp = inspect(engine)
-    if insp.has_table("users"):
+    if DATABASE_URL.startswith("sqlite") and insp.has_table("users"):
         cols = {c["name"] for c in insp.get_columns("users")}
         if "email" not in cols or "password_hash" not in cols:
             with engine.begin() as conn:
@@ -52,6 +50,18 @@ def ensure_schema_compatible():
         if "media_url" not in qcols:
             with engine.begin() as conn:
                 conn.execute(text("ALTER TABLE qc_records ADD COLUMN media_url VARCHAR(255) DEFAULT ''"))
+    if insp.has_table("finance_payments"):
+        pcols = {c["name"] for c in insp.get_columns("finance_payments")}
+        extra_pay_cols = {
+            "receipt_url": "VARCHAR(255) DEFAULT ''",
+            "factory_confirmed": "BOOLEAN DEFAULT FALSE",
+            "workshop_confirmed": "BOOLEAN DEFAULT FALSE",
+            "webhook_matched": "BOOLEAN DEFAULT FALSE",
+        }
+        with engine.begin() as conn:
+            for col_name, ddl in extra_pay_cols.items():
+                if col_name not in pcols:
+                    conn.execute(text(f"ALTER TABLE finance_payments ADD COLUMN {col_name} {ddl}"))
 
 
 def get_db():

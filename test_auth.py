@@ -322,7 +322,7 @@ def test_finance_tt133_vietqr_doi_soat_va_excel():
     assert calc.json()["net_amount_vnd"] == 138_600_000
     assert calc.json()["advance_amount_vnd"] == 124_740_000
 
-    # 3. Tạo VietQR & xác nhận đã trả
+    # 3. Tạo VietQR, tải biên lai, xác nhận 2 chiều & webhook biến động số dư
     qr = c.post(
         "/api/v1/finance/payments/vietqr",
         headers=H(u1),
@@ -330,8 +330,31 @@ def test_finance_tt133_vietqr_doi_soat_va_excel():
     )
     assert qr.status_code == 200
     assert "img.vietqr.io" in qr.json()["qr_url"]
+    assert qr.json()["transfer_content"] == "PLASTCONNECT LOT-PP-01 ADV"
+    assert qr.json()["platform_fee_vnd"] == round(124_740_000 * 0.015)
     pid = qr.json()["id"]
-    assert c.patch(f"/api/v1/finance/payments/{pid}/mark-paid", headers=H(u1)).json()["status"] == "PAID"
+
+    rc = c.post(f"/api/v1/finance/payments/{pid}/receipt", headers=H(u1), json={"receipt_url": "/qc/media/receipt-demo.jpg"})
+    assert rc.status_code == 200 and rc.json()["receipt_url"] == "/qc/media/receipt-demo.jpg"
+
+    c1 = c.patch(f"/api/v1/finance/payments/{pid}/confirm", headers=H(u1), json={"side": "factory"})
+    assert c1.status_code == 200 and c1.json()["factory_confirmed"] is True and c1.json()["status"] == "PENDING"
+    c2 = c.patch(f"/api/v1/finance/payments/{pid}/confirm", headers=H(u1), json={"side": "workshop"})
+    assert c2.status_code == 200 and c2.json()["workshop_confirmed"] is True and c2.json()["status"] == "PAID"
+
+    # Webhook ngân hàng tự động đối khớp mã lô
+    qr_fin = c.post(
+        "/api/v1/finance/payments/vietqr",
+        headers=H(u1),
+        json={"lot_code": "LOT-PP-01", "stage": "FIN", "amount_vnd": 13_860_000},
+    )
+    assert qr_fin.status_code == 200
+    wh = c.post(
+        "/api/v1/finance/webhooks/bank",
+        headers=H(u1),
+        json={"content": "CK PLASTCONNECT LOT-PP-01 FIN", "amount_vnd": 13_860_000, "reference": "FT261229"},
+    )
+    assert wh.status_code == 200 and wh.json()["matched"] is True and wh.json()["payment"]["webhook_matched"] is True
 
     # 4. Bảng kê thu mua (tiền mặt cộng dồn >= 5tr bật non_cash_warning)
     s1 = c.post(

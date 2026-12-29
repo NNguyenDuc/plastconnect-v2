@@ -56,6 +56,10 @@ class FinancePayment(Base):
     account_no: Mapped[str] = mapped_column(String(40), default="")
     account_name: Mapped[str] = mapped_column(String(120), default="")
     qr_url: Mapped[str] = mapped_column(String(500), default="")
+    receipt_url: Mapped[str] = mapped_column(String(255), default="")
+    factory_confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
+    workshop_confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
+    webhook_matched: Mapped[bool] = mapped_column(Boolean, default=False)
     status: Mapped[str] = mapped_column(String(24), default="PENDING")  # PENDING | PAID
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
@@ -144,6 +148,20 @@ class VietQrCreateIn(BaseModel):
     bank_bin: str = Field("970436", max_length=24)
     account_no: str = Field("", max_length=40)
     account_name: str = Field("", max_length=120)
+
+
+class PaymentReceiptIn(BaseModel):
+    receipt_url: str = Field(..., min_length=1, max_length=255)
+
+
+class PaymentConfirmIn(BaseModel):
+    side: str = Field(..., pattern="^(factory|workshop)$")
+
+
+class BankWebhookIn(BaseModel):
+    content: str = Field(..., min_length=4, max_length=400)
+    amount_vnd: float = Field(gt=0)
+    reference: str = Field("", max_length=120)
 
 
 class ReconciliationEvalIn(BaseModel):
@@ -276,10 +294,16 @@ def _payment_out(p: FinancePayment) -> dict:
         "lot_code": p.lot_code,
         "stage": p.stage,
         "amount_vnd": p.amount_vnd,
+        "platform_fee_vnd": round(p.amount_vnd * 0.015),
+        "transfer_content": f"PLASTCONNECT {p.lot_code} {p.stage}",
         "bank_bin": p.bank_bin,
         "account_no": p.account_no,
         "account_name": p.account_name,
         "qr_url": p.qr_url,
+        "receipt_url": p.receipt_url or "",
+        "factory_confirmed": bool(p.factory_confirmed),
+        "workshop_confirmed": bool(p.workshop_confirmed),
+        "webhook_matched": bool(p.webhook_matched),
         "status": p.status,
         "created_at": p.created_at.isoformat(),
     }
@@ -470,10 +494,88 @@ def mark_payment_paid(
     )
     if not pay:
         raise HTTPException(404, "Không tìm thấy giao dịch VietQR")
+    pay.factory_confirmed = True
+    pay.workshop_confirmed = True
     pay.status = "PAID"
     db.commit()
     db.refresh(pay)
     return _payment_out(pay)
+
+
+@router.post("/finance/payments/{payment_id}/receipt")
+def attach_payment_receipt(
+    payment_id: int,
+    b: PaymentReceiptIn,
+    u: auth.User = Depends(auth.current_user),
+    db: Session = Depends(get_db),
+):
+    pay = db.scalar(
+        select(FinancePayment).where(FinancePayment.user_id == u.id, FinancePayment.id == payment_id)
+    )
+    if not pay:
+        raise HTTPException(404, "Không tìm thấy giao dịch VietQR")
+    pay.receipt_url = b.receipt_url.strip()
+    db.commit()
+    db.refresh(pay)
+    return _payment_out(pay)
+
+
+@router.patch("/finance/payments/{payment_id}/confirm")
+def confirm_payment_two_way(
+    payment_id: int,
+    b: PaymentConfirmIn,
+    u: auth.User = Depends(auth.current_user),
+    db: Session = Depends(get_db),
+):
+    """Xác nhận 2 chiều: cả Nhà máy (đã chuyển) và Xưởng (đã nhận) mới khóa trạng thái PAID."""
+    pay = db.scalar(
+        select(FinancePayment).where(FinancePayment.user_id == u.id, FinancePayment.id == payment_id)
+    )
+    if not pay:
+        raise HTTPException(404, "Không tìm thấy giao dịch VietQR")
+    if b.side == "factory":
+        pay.factory_confirmed = True
+    else:
+        pay.workshop_confirmed = True
+    if pay.factory_confirmed and pay.workshop_confirmed:
+        pay.status = "PAID"
+    db.commit()
+    db.refresh(pay)
+    return _payment_out(pay)
+
+
+@router.post("/finance/webhooks/bank")
+def bank_balance_webhook(
+    b: BankWebhookIn,
+    u: auth.User = Depends(auth.current_user),
+    db: Session = Depends(get_db),
+):
+    """Webhook mẫu nhận biến động số dư ngân hàng / VietQR để tự động đối khớp mã lô."""
+    import re
+    m = re.search(r"PLASTCONNECT\s+([A-Z0-9_-]+)\s+(ADV|FIN)", b.content.upper())
+    if not m:
+        raise HTTPException(400, "Không tìm thấy mã lô hợp lệ dạng 'PLASTCONNECT <MÃ_LÔ> <ADV|FIN>' trong nội dung CK")
+    lot_code, stage = m.group(1), m.group(2)
+    pay = db.scalars(
+        select(FinancePayment)
+        .where(
+            FinancePayment.user_id == u.id,
+            FinancePayment.lot_code == lot_code,
+            FinancePayment.stage == stage,
+        )
+        .order_by(FinancePayment.id.desc())
+    ).first()
+    if not pay:
+        raise HTTPException(404, f"Không tìm thấy giao dịch VietQR khớp mã {lot_code} ({stage})")
+    if b.amount_vnd + 1 < pay.amount_vnd:
+        raise HTTPException(400, f"Số tiền webhook ({int(b.amount_vnd)}) nhỏ hơn số tiền cần thanh toán ({int(pay.amount_vnd)})")
+    pay.webhook_matched = True
+    pay.factory_confirmed = True
+    pay.workshop_confirmed = True
+    pay.status = "PAID"
+    db.commit()
+    db.refresh(pay)
+    return {"matched": True, "reference": b.reference, "payment": _payment_out(pay)}
 
 
 @router.post("/finance/reconciliation/adjustments")
@@ -694,12 +796,26 @@ def monthly_report(
     if month:
         q = q.where(PurchaseStatement.month == month)
     rows = db.scalars(q).all()
+    paid_rows = db.scalars(
+        select(FinancePayment).where(
+            FinancePayment.user_id == u.id,
+            FinancePayment.status == "PAID",
+        )
+    ).all()
+    m_val = month or datetime.now().strftime("%Y-%m")
+    paid_in_month = [p for p in paid_rows if p.created_at.strftime("%Y-%m") == m_val]
+    paid_total = round(sum(p.amount_vnd for p in paid_in_month))
+    stmt_total = round(sum(r.total_amount for r in rows))
+    fee_base = paid_total if paid_total > 0 else stmt_total
     return {
         "workshop_id": workshop_id,
-        "month": month or datetime.now().strftime("%Y-%m"),
+        "month": m_val,
         "total_statements": len(rows),
         "total_weight_kg": round(sum(r.weight_kg for r in rows), 2),
-        "total_amount_vnd": round(sum(r.total_amount for r in rows)),
+        "total_amount_vnd": stmt_total,
+        "paid_amount_vnd": paid_total,
+        "platform_fee_rate": 0.015,
+        "platform_fee_vnd": round(fee_base * 0.015),
         "cash_amount_vnd": round(sum(r.total_amount for r in rows if r.payment_method == "CASH")),
         "transfer_amount_vnd": round(sum(r.total_amount for r in rows if r.payment_method != "CASH")),
         "non_cash_warning_count": sum(1 for r in rows if r.non_cash_warning),
